@@ -1,0 +1,64 @@
+# Faz 1 (v1): Tek İHA Temel PPO Referans Yapılandırması (Colab Pro+ GPU)
+experiment:
+  algo: ppo
+  tag: single_v1_ppo
+  seed: 42
+  parent_exp: null
+  description: "Tek İHA v1 taban çizgisi: standart MLP PPO, sakin E1 ortamında müfredat ve DR olmadan."
+
+env:
+  mode: single
+  scenario: E1_Calm_Standard
+  history_len: 1
+  curriculum: false
+  domain_randomization: false
+
+algo_config:
+  total_timesteps: 400000
+  num_envs: 16
+  num_steps: 256
+  learning_rate: 0.0003
+  anneal_lr: true
+  gamma: 0.99
+  gae_lambda: 0.95
+  num_minibatches: 8
+  update_epochs: 10
+  clip_coef: 0.2
+  clip_vloss: true
+  ent_coef: 0.01
+  ent_coef_end: 0.001
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  arch: mlp
+  hidden_dim: 256
+  gru_hidden: 128
+  normalize_obs: true
+  history_len: 1
+  curriculum: false
+  domain_randomization: false
+  seed: 42
+  checkpoint_freq: 50000
+  eval_freq: 25000
+  eval_episodes: 5
+  device: auto
+
+reward_config:
+  progress_weight: 4.0
+  target_track_bonus: 1.5
+  landing_progress_weight: 5.0
+  landing_success_bonus: 120.0
+  hard_landing_penalty: -35.0
+  collision_penalty: -80.0
+  nfz_penalty: -40.0
+  out_of_bounds_penalty: -60.0
+  energy_weight: 0.04
+  jerk_weight: 0.06
+  time_penalty: 0.05
+  near_obstacle_penalty: 0.8
+
+eval:
+  n_episodes: 10
+  base_seed: 10000
+  record_scenarios:
+    - E1_Calm_Standard
+    - E2_Strong_Crosswind_Gust

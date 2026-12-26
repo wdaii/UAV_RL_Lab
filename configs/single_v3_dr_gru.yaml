@@ -1,0 +1,65 @@
+# Faz 3 (v3): Domain Randomization + Tekrarlayan Bellek (GRU-PPO)
+experiment:
+  algo: gru_ppo
+  tag: single_v3_dr_gru
+  seed: 42
+  parent_exp: exp_004_ppo_single_v2_curriculum
+  description: "Tek İHA v3: rüzgar/sensör/aktüatör Domain Randomization + GRU bellek katmanı ile POMDP ve OOD dayanıklılığı."
+
+env:
+  mode: single
+  scenario: E1_Calm_Standard
+  history_len: 1
+  curriculum: true
+  domain_randomization: true
+
+algo_config:
+  total_timesteps: 800000
+  num_envs: 16
+  num_steps: 256
+  learning_rate: 0.00025
+  anneal_lr: true
+  gamma: 0.992
+  gae_lambda: 0.95
+  num_minibatches: 8
+  update_epochs: 8
+  clip_coef: 0.2
+  clip_vloss: true
+  ent_coef: 0.008
+  ent_coef_end: 0.001
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  arch: gru
+  hidden_dim: 256
+  gru_hidden: 128
+  normalize_obs: true
+  history_len: 1
+  curriculum: true
+  domain_randomization: true
+  seed: 42
+  checkpoint_freq: 100000
+  eval_freq: 40000
+  eval_episodes: 6
+  device: auto
+
+reward_config:
+  progress_weight: 4.8
+  target_track_bonus: 2.2
+  landing_progress_weight: 7.0
+  landing_success_bonus: 145.0
+  hard_landing_penalty: -45.0
+  collision_penalty: -100.0
+  nfz_penalty: -55.0
+  out_of_bounds_penalty: -75.0
+  energy_weight: 0.05
+  jerk_weight: 0.12
+  time_penalty: 0.04
+  near_obstacle_penalty: 1.6
+
+eval:
+  n_episodes: 10
+  base_seed: 10000
+  record_scenarios:
+    - E2_Strong_Crosswind_Gust
+    - E5_Noisy_Delayed_Sensors
+    - E7_Actuator_Fault_Drag

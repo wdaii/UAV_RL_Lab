@@ -1,0 +1,65 @@
+# Faz 2 (v2): Müfredat Öğrenmesi (Curriculum) + Residual LayerNorm MLP + Ödül Şekillendirme
+experiment:
+  algo: ppo
+  tag: single_v2_curriculum
+  seed: 42
+  parent_exp: exp_001_ppo_single_v1_ppo
+  description: "Tek İHA v2: kademeli zorluk müfredatı, Residual+LayerNorm ağ, history_len=2 ve güçlendirilmiş güvenlik/iniş ödülleri."
+
+env:
+  mode: single
+  scenario: E1_Calm_Standard
+  history_len: 2
+  curriculum: true
+  domain_randomization: false
+
+algo_config:
+  total_timesteps: 600000
+  num_envs: 16
+  num_steps: 256
+  learning_rate: 0.0003
+  anneal_lr: true
+  gamma: 0.992
+  gae_lambda: 0.95
+  num_minibatches: 8
+  update_epochs: 10
+  clip_coef: 0.2
+  clip_vloss: true
+  ent_coef: 0.008
+  ent_coef_end: 0.001
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  arch: res_ln_mlp
+  hidden_dim: 256
+  gru_hidden: 128
+  normalize_obs: true
+  history_len: 2
+  curriculum: true
+  domain_randomization: false
+  seed: 42
+  checkpoint_freq: 75000
+  eval_freq: 30000
+  eval_episodes: 6
+  device: auto
+
+reward_config:
+  progress_weight: 4.5
+  target_track_bonus: 2.0
+  landing_progress_weight: 6.5
+  landing_success_bonus: 140.0
+  hard_landing_penalty: -45.0
+  collision_penalty: -95.0
+  nfz_penalty: -50.0
+  out_of_bounds_penalty: -70.0
+  energy_weight: 0.05
+  jerk_weight: 0.10
+  time_penalty: 0.04
+  near_obstacle_penalty: 1.4
+
+eval:
+  n_episodes: 10
+  base_seed: 10000
+  record_scenarios:
+    - E1_Calm_Standard
+    - E3_Dense_Moving_Obstacles
+    - E6_Unseen_Canyon_Corridor

@@ -1,0 +1,67 @@
+# Faz 4 (v4): Tek İHA Şampiyon (Champion) Yapılandırması — Geniş GRU-PPO + Tam DR + İnce Ayarlı Kontrol
+experiment:
+  algo: gru_ppo
+  tag: single_v4_champion
+  seed: 42
+  parent_exp: exp_005_gru_ppo_single_v3_dr_gru
+  description: "Tek İHA v4 Şampiyon: yüksek kapasiteli GRU-PPO, tam Domain Randomization, müfredat öğrenmesi ve pürüzsüz kontrol/güvenlik dengesi."
+
+env:
+  mode: single
+  scenario: E1_Calm_Standard
+  history_len: 1
+  curriculum: true
+  domain_randomization: true
+
+algo_config:
+  total_timesteps: 1200000
+  num_envs: 16
+  num_steps: 256
+  learning_rate: 0.00025
+  anneal_lr: true
+  gamma: 0.993
+  gae_lambda: 0.95
+  num_minibatches: 8
+  update_epochs: 8
+  clip_coef: 0.18
+  clip_vloss: true
+  ent_coef: 0.006
+  ent_coef_end: 0.0008
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  arch: gru
+  hidden_dim: 384
+  gru_hidden: 192
+  normalize_obs: true
+  history_len: 1
+  curriculum: true
+  domain_randomization: true
+  seed: 42
+  checkpoint_freq: 100000
+  eval_freq: 50000
+  eval_episodes: 8
+  device: auto
+
+reward_config:
+  progress_weight: 5.0
+  target_track_bonus: 2.5
+  landing_progress_weight: 7.5
+  landing_success_bonus: 155.0
+  hard_landing_penalty: -50.0
+  collision_penalty: -110.0
+  nfz_penalty: -60.0
+  out_of_bounds_penalty: -80.0
+  energy_weight: 0.055
+  jerk_weight: 0.14
+  time_penalty: 0.035
+  near_obstacle_penalty: 1.8
+
+eval:
+  n_episodes: 15
+  base_seed: 10000
+  record_scenarios:
+    - E1_Calm_Standard
+    - E2_Strong_Crosswind_Gust
+    - E3_Dense_Moving_Obstacles
+    - E6_Unseen_Canyon_Corridor
+    - E7_Actuator_Fault_Drag
