@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+experiments/*/checkpoints/*.pt
+experiments/*/logs/tensorboard/
+experiments/*/videos/*.mp4
+experiments/*/videos/*.gif
+champions/*.pt
+*.tmp
+.DS_Store
