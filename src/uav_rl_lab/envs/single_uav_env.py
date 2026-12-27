@@ -164,44 +164,69 @@ class SingleUAVEnv(gym.Env):
         # Domain randomization around the scenario nominal parameters (scaled by curriculum level)
         if self.domain_randomization:
             dr_scale = 0.25 + 0.75 * lvl
-            w_lim = 6.0 * dr_scale
-            w_perturb = rng.uniform(-w_lim, w_lim, size=2)
-            sc.wind_mean = (
-                float(sc.wind_mean[0] + w_perturb[0]),
-                float(sc.wind_mean[1] + w_perturb[1]),
-                float(sc.wind_mean[2] + rng.uniform(-0.45 * dr_scale, 0.45 * dr_scale)),
-            )
-            sc.wind_gust_std = float(
-                max(0.0, sc.wind_gust_std * rng.uniform(0.7, 1.3) + rng.uniform(0.0, 3.4 * dr_scale))
-            )
-            sc.drag_coeff = float(
-                sc.drag_coeff * rng.uniform(0.75, 1.0 + 1.15 * dr_scale)
-            )
-            act_lo = 1.0 - 0.40 * dr_scale
-            sc.actuator_scale = float(
-                np.clip(sc.actuator_scale * rng.uniform(act_lo, 1.08), 0.58, 1.15)
-            )
-            sc.sensor_noise_std = float(
-                sc.sensor_noise_std + rng.uniform(0.0, 0.05 * dr_scale)
-            )
-            sc.target_speed = float(sc.target_speed * rng.uniform(0.75, 1.0 + 0.85 * dr_scale))
-            if lvl >= 0.40 and sc.target_mode == "orbit" and rng.random() < 0.35:
-                sc.target_mode = "evasive"
-            # Randomize obstacle density & moving hazards (keeping E6 canyon OOD unseen)
-            if not sc.corridor_mode:
-                sc.n_static_obstacles = int(
-                    rng.integers(max(3, int(round(4 * dr_scale))), max(6, int(round(13 * dr_scale))) + 1)
+            # Keep 20% mild/clean anchor episodes so nominal E1 precision stays sharp
+            if rng.random() < 0.20:
+                w_perturb = rng.uniform(-1.5, 1.5, size=2)
+                sc.wind_mean = (
+                    float(sc.wind_mean[0] + w_perturb[0]),
+                    float(sc.wind_mean[1] + w_perturb[1]),
+                    0.0,
                 )
-                if lvl >= 0.30 and rng.random() < 0.55:
-                    sc.n_moving_obstacles = int(rng.integers(1, max(2, int(round(6 * dr_scale))) + 1))
-                sc.n_nfz = int(rng.choice([1, 1, 2])) if lvl >= 0.35 else 1
-            if sc.obs_delay_steps == 0:
-                delay_choices = [0, 0, 1, 2, 3] if lvl >= 0.45 else [0, 0, 1]
-                sc.obs_delay_steps = int(rng.choice(delay_choices))
+                sc.wind_gust_std = float(rng.uniform(0.0, 0.8))
+                sc.sensor_noise_std = float(rng.uniform(0.0, 0.01))
+                sc.obs_delay_steps = 0
+                if not sc.corridor_mode:
+                    sc.n_static_obstacles = int(rng.integers(5, 9))
+                    sc.n_moving_obstacles = int(rng.integers(0, 2))
+                    sc.n_nfz = 1
             else:
-                sc.obs_delay_steps = int(
-                    max(0, sc.obs_delay_steps + rng.integers(-1, 2))
+                w_lim = 6.5 * dr_scale
+                w_perturb = rng.uniform(-w_lim, w_lim, size=2)
+                sc.wind_mean = (
+                    float(sc.wind_mean[0] + w_perturb[0]),
+                    float(sc.wind_mean[1] + w_perturb[1]),
+                    float(sc.wind_mean[2] + rng.uniform(-0.45 * dr_scale, 0.45 * dr_scale)),
                 )
+                sc.wind_gust_std = float(
+                    max(0.0, sc.wind_gust_std * rng.uniform(0.7, 1.3) + rng.uniform(0.0, 3.5 * dr_scale))
+                )
+                sc.drag_coeff = float(
+                    sc.drag_coeff * rng.uniform(0.75, 1.0 + 1.30 * dr_scale)
+                )
+                act_lo = 1.0 - 0.42 * dr_scale
+                sc.actuator_scale = float(
+                    np.clip(sc.actuator_scale * rng.uniform(act_lo, 1.10), 0.56, 1.15)
+                )
+                sc.target_speed = float(sc.target_speed * rng.uniform(0.80, 1.0 + 0.90 * dr_scale))
+                if lvl >= 0.35 and sc.target_mode == "orbit" and rng.random() < 0.35:
+                    sc.target_mode = "evasive"
+                # Randomize obstacle density & moving hazards (keeping E6 canyon OOD unseen)
+                if not sc.corridor_mode:
+                    sc.n_static_obstacles = int(
+                        rng.integers(max(4, int(round(5 * dr_scale))), max(7, int(round(13 * dr_scale))) + 1)
+                    )
+                    if lvl >= 0.25 and rng.random() < 0.65:
+                        sc.n_moving_obstacles = int(rng.integers(1, max(3, int(round(7 * dr_scale))) + 1))
+                    sc.n_nfz = int(rng.choice([1, 2])) if lvl >= 0.30 else 1
+                # Paired noisy + delayed sensor stress episodes (matches E5 POMDP without touching E5 eval)
+                if sc.obs_delay_steps == 0:
+                    if lvl >= 0.35 and rng.random() < 0.42:
+                        sc.obs_delay_steps = int(rng.choice([1, 2, 3, 3]))
+                        sc.sensor_noise_std = float(
+                            sc.sensor_noise_std + rng.uniform(0.02 * dr_scale, 0.06 * dr_scale)
+                        )
+                    else:
+                        sc.obs_delay_steps = int(rng.choice([0, 0, 1]))
+                        sc.sensor_noise_std = float(
+                            sc.sensor_noise_std + rng.uniform(0.0, 0.03 * dr_scale)
+                        )
+                else:
+                    sc.obs_delay_steps = int(
+                        max(0, sc.obs_delay_steps + rng.integers(-1, 2))
+                    )
+                    sc.sensor_noise_std = float(
+                        sc.sensor_noise_std + rng.uniform(0.0, 0.05 * dr_scale)
+                    )
 
         return sc
 

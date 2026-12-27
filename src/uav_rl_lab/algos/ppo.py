@@ -59,6 +59,10 @@ class PPOConfig:
     hidden_dim: int = 256
     gru_hidden: int = 128
     normalize_obs: bool = True
+    normalize_rewards: bool = False
+    init_log_std: float = 0.0
+    target_kl: float | None = None
+    eval_scenarios: list[str] | None = None
     history_len: int = 1
     curriculum: bool = False
     domain_randomization: bool = False
@@ -137,50 +141,57 @@ def _evaluate_ppo(
     n_episodes: int,
     base_seed: int,
     device: torch.device,
+    eval_scenarios: list[str] | None = None,
 ) -> dict[str, float]:
     """Run deterministic evaluation episodes on `SingleUAVEnv` without mutating `obs_rms`."""
     was_training = model.training
     model.eval()
-    env = SingleUAVEnv(
-        scenario=scenario,
-        reward_config=reward_config,
-        history_len=history_len,
-        curriculum_level=1.0,
-        domain_randomization=False,
-    )
     is_gru = isinstance(model, GRUActorCritic)
     ep_rewards: list[float] = []
     ep_successes: list[float] = []
     ep_lengths: list[float] = []
 
+    scenarios_to_run: list[str | ScenarioConfig] = (
+        list(eval_scenarios) if eval_scenarios else [scenario]
+    )
     try:
-        for ep in range(max(1, n_episodes)):
-            obs, _ = env.reset(seed=base_seed + ep)
-            gru_state = model.initial_state(1, device=device) if is_gru else None
-            done = False
-            total_r = 0.0
-            steps = 0
-            success = False
-            while not done:
-                obs_in = obs_rms.normalize(obs) if obs_rms is not None else obs
-                obs_t = torch.as_tensor(obs_in, dtype=torch.float32, device=device).unsqueeze(0)
-                if is_gru:
-                    assert isinstance(model, GRUActorCritic)
-                    act_t, gru_state = model.act_deterministic(obs_t, gru_state)
-                else:
-                    assert isinstance(model, MLPActorCritic)
-                    act_t = model.act_deterministic(obs_t)
-                action = np.clip(act_t[0].cpu().numpy(), -1.0, 1.0).astype(np.float32)
-                obs, reward, terminated, truncated, info = env.step(action)
-                total_r += float(reward)
-                steps += 1
-                success = bool(info.get("success", False)) or success
-                done = bool(terminated or truncated)
-            ep_rewards.append(total_r)
-            ep_successes.append(1.0 if success else 0.0)
-            ep_lengths.append(float(steps))
+        for sc_idx, sc_item in enumerate(scenarios_to_run):
+            env = SingleUAVEnv(
+                scenario=sc_item,
+                reward_config=reward_config,
+                history_len=history_len,
+                curriculum_level=1.0,
+                domain_randomization=False,
+            )
+            try:
+                for ep in range(max(1, n_episodes)):
+                    obs, _ = env.reset(seed=base_seed + sc_idx * 1000 + ep)
+                    gru_state = model.initial_state(1, device=device) if is_gru else None
+                    done = False
+                    total_r = 0.0
+                    steps = 0
+                    success = False
+                    while not done:
+                        obs_in = obs_rms.normalize(obs) if obs_rms is not None else obs
+                        obs_t = torch.as_tensor(obs_in, dtype=torch.float32, device=device).unsqueeze(0)
+                        if is_gru:
+                            assert isinstance(model, GRUActorCritic)
+                            act_t, gru_state = model.act_deterministic(obs_t, gru_state)
+                        else:
+                            assert isinstance(model, MLPActorCritic)
+                            act_t = model.act_deterministic(obs_t)
+                        action = np.clip(act_t[0].cpu().numpy(), -1.0, 1.0).astype(np.float32)
+                        obs, reward, terminated, truncated, info = env.step(action)
+                        total_r += float(reward)
+                        steps += 1
+                        success = bool(info.get("success", False)) or success
+                        done = bool(terminated or truncated)
+                    ep_rewards.append(total_r)
+                    ep_successes.append(1.0 if success else 0.0)
+                    ep_lengths.append(float(steps))
+            finally:
+                env.close()
     finally:
-        env.close()
         if was_training:
             model.train()
 
@@ -247,11 +258,18 @@ def train_ppo(
             residual=(cfg.arch == "res_ln_mlp"),
         ).to(device)
 
+    if cfg.init_log_std != 0.0:
+        with torch.no_grad():
+            model.actor_logstd.fill_(float(cfg.init_log_std))
+
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.learning_rate, eps=1e-5)
     obs_rms = RunningMeanStd((obs_dim,)) if cfg.normalize_obs else None
+    ret_rms = RunningMeanStd(()) if cfg.normalize_rewards else None
+    running_disc_ret = np.zeros(cfg.num_envs, dtype=np.float64)
 
     global_step = 0
     best_eval_reward = -float("inf")
+    best_eval_score = -float("inf")
 
     if cfg.resume_from is not None:
         ckpt = torch.load(Path(cfg.resume_from), map_location="cpu", weights_only=False)
@@ -260,8 +278,11 @@ def train_ppo(
             optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         if obs_rms is not None and ckpt.get("obs_rms") is not None:
             obs_rms.load_state_dict(ckpt["obs_rms"])
+        if ret_rms is not None and ckpt.get("ret_rms") is not None:
+            ret_rms.load_state_dict(ckpt["ret_rms"])
         global_step = int(ckpt.get("global_step", 0))
         best_eval_reward = float(ckpt.get("best_eval_reward", -float("inf")))
+        best_eval_score = float(ckpt.get("best_eval_score", best_eval_reward))
         restore_rng_state(ckpt.get("rng_state"))
 
     batch_size = cfg.num_envs * cfg.num_steps
@@ -294,9 +315,11 @@ def train_ppo(
             "config": cfg.to_dict(),
             "global_step": global_step,
             "best_eval_reward": best_eval_reward,
+            "best_eval_score": best_eval_score,
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "obs_rms": obs_rms.state_dict() if obs_rms is not None else None,
+            "ret_rms": ret_rms.state_dict() if ret_rms is not None else None,
             "rng_state": capture_rng_state(),
         }
 
@@ -381,9 +404,18 @@ def train_ppo(
                 raw_next_obs, reward, terminated, truncated, infos = envs.step(env_action)
                 done_arr = np.logical_or(terminated, truncated)
 
-                step_rewards = np.asarray(reward, dtype=np.float32).copy()
-                ep_returns += step_rewards
+                raw_step_rewards = np.asarray(reward, dtype=np.float32).copy()
+                ep_returns += raw_step_rewards
                 ep_lengths += 1
+
+                if ret_rms is not None:
+                    running_disc_ret = running_disc_ret * cfg.gamma + raw_step_rewards
+                    ret_rms.update(running_disc_ret)
+                    ret_std = float(np.sqrt(float(ret_rms.var) + 1e-8))
+                    step_rewards = np.clip(raw_step_rewards / ret_std, -10.0, 10.0).astype(np.float32)
+                    running_disc_ret[done_arr] = 0.0
+                else:
+                    step_rewards = raw_step_rewards
 
                 # Bootstrap time-limit truncations accurately while preserving episode reset boundary
                 for env_idx in range(cfg.num_envs):
@@ -464,14 +496,23 @@ def train_ppo(
                 eff_minibatches = max(1, min(cfg.num_minibatches, batch_size))
                 minibatch_size = max(1, batch_size // eff_minibatches)
                 b_inds = np.arange(batch_size)
+                assert isinstance(model, MLPActorCritic)
+                actor_params = (
+                    list(model.actor_backbone.parameters())
+                    + list(model.actor_head.parameters())
+                    + [model.actor_logstd]
+                )
+                critic_params = list(model.critic_backbone.parameters()) + list(
+                    model.critic_head.parameters()
+                )
 
                 for _epoch in range(cfg.update_epochs):
                     np.random.shuffle(b_inds)
+                    epoch_kls: list[float] = []
                     for start in range(0, batch_size, minibatch_size):
                         mb_inds = b_inds[start : start + minibatch_size]
                         if len(mb_inds) == 0:
                             continue
-                        assert isinstance(model, MLPActorCritic)
                         _, newlogprob, entropy, newvalue = model.get_action_and_value(
                             b_obs[mb_inds], b_actions[mb_inds]
                         )
@@ -481,7 +522,9 @@ def train_ppo(
                         with torch.no_grad():
                             approx_kl = ((ratio - 1.0) - logratio).mean()
                             clipfrac = ((ratio - 1.0).abs() > cfg.clip_coef).float().mean()
-                            approx_kls.append(float(approx_kl.item()))
+                            kl_val = float(approx_kl.item())
+                            approx_kls.append(kl_val)
+                            epoch_kls.append(kl_val)
                             clipfracs.append(float(clipfrac.item()))
 
                         mb_adv = b_advantages[mb_inds]
@@ -507,12 +550,16 @@ def train_ppo(
 
                         optimizer.zero_grad()
                         loss.backward()
-                        nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
+                        # Clip actor and critic independently so critic spikes never crush actor updates
+                        nn.utils.clip_grad_norm_(actor_params, cfg.max_grad_norm)
+                        nn.utils.clip_grad_norm_(critic_params, cfg.max_grad_norm)
                         optimizer.step()
 
                         pg_losses.append(float(pg_loss.item()))
                         v_losses.append(float(v_loss.item()))
                         entropies.append(float(entropy_loss.item()))
+                    if cfg.target_kl is not None and epoch_kls and float(np.mean(epoch_kls)) > cfg.target_kl:
+                        break
             else:
                 assert isinstance(model, GRUActorCritic)
                 assert gru_states_buf is not None
@@ -549,6 +596,7 @@ def train_ppo(
 
                 for _epoch in range(cfg.update_epochs):
                     np.random.shuffle(chunk_inds)
+                    epoch_kls = []
                     for start in range(0, n_chunks, chunks_per_mb):
                         mb_c = chunk_inds[start : start + chunks_per_mb]
                         if len(mb_c) == 0:
@@ -570,7 +618,9 @@ def train_ppo(
                         with torch.no_grad():
                             approx_kl = ((ratio - 1.0) - logratio).mean()
                             clipfrac = ((ratio - 1.0).abs() > cfg.clip_coef).float().mean()
-                            approx_kls.append(float(approx_kl.item()))
+                            kl_val = float(approx_kl.item())
+                            approx_kls.append(kl_val)
+                            epoch_kls.append(kl_val)
                             clipfracs.append(float(clipfrac.item()))
 
                         if mb_adv.numel() > 1:
@@ -599,6 +649,8 @@ def train_ppo(
                         pg_losses.append(float(pg_loss.item()))
                         v_losses.append(float(v_loss.item()))
                         entropies.append(float(entropy_loss.item()))
+                    if cfg.target_kl is not None and epoch_kls and float(np.mean(epoch_kls)) > cfg.target_kl:
+                        break
 
             metrics: dict[str, float] = {
                 "policy_loss": float(np.mean(pg_losses)) if pg_losses else 0.0,
@@ -626,12 +678,20 @@ def train_ppo(
                     n_episodes=cfg.eval_episodes,
                     base_seed=cfg.seed + 10_000,
                     device=device,
+                    eval_scenarios=cfg.eval_scenarios,
                 )
                 metrics.update(last_eval)
                 last_eval_step = global_step
                 next_eval_step = global_step + max(1, cfg.eval_freq)
                 if last_eval["eval_reward"] > best_eval_reward:
                     best_eval_reward = last_eval["eval_reward"]
+                eval_score = (
+                    100.0 * last_eval["eval_success_rate"] + 0.05 * last_eval["eval_reward"]
+                    if cfg.eval_scenarios
+                    else last_eval["eval_reward"]
+                )
+                if eval_score > best_eval_score:
+                    best_eval_score = eval_score
                     is_best = True
 
             if exp_tracker is not None:
@@ -660,10 +720,18 @@ def train_ppo(
                 n_episodes=cfg.eval_episodes,
                 base_seed=cfg.seed + 10_000,
                 device=device,
+                eval_scenarios=cfg.eval_scenarios,
             )
-            final_is_best = final_eval["eval_reward"] > best_eval_reward
-            if final_is_best:
+            if final_eval["eval_reward"] > best_eval_reward:
                 best_eval_reward = final_eval["eval_reward"]
+            final_score = (
+                100.0 * final_eval["eval_success_rate"] + 0.05 * final_eval["eval_reward"]
+                if cfg.eval_scenarios
+                else final_eval["eval_reward"]
+            )
+            final_is_best = final_score > best_eval_score
+            if final_is_best:
+                best_eval_score = final_score
             if exp_tracker is not None:
                 exp_tracker.log_metrics(global_step, final_eval)
 

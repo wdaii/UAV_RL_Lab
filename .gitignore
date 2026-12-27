@@ -9,6 +9,8 @@ experiments/*/checkpoints/*.pt
 experiments/*/logs/tensorboard/
 experiments/*/videos/*.mp4
 experiments/*/videos/*.gif
+reports/videos/*.mp4
+reports/videos/*.gif
 champions/*.pt
 *.tmp
 .DS_Store

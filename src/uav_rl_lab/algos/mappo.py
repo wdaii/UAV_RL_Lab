@@ -59,6 +59,10 @@ class MAPPOConfig:
     gru_hidden: int = 128
     transfer_from: str | None = None
     normalize_obs: bool = True
+    normalize_rewards: bool = False
+    init_log_std: float = 0.0
+    target_kl: float | None = None
+    eval_scenarios: list[str] | None = None
     curriculum: bool = False
     domain_randomization: bool = False
     seed: int = 42
@@ -87,63 +91,70 @@ def _evaluate_swarm(
     n_episodes: int,
     base_seed: int,
     device: torch.device,
+    eval_scenarios: list[str] | None = None,
 ) -> dict[str, float]:
     """Run deterministic evaluation episodes on `SwarmUAVEnv`."""
     was_training = actor.training
     actor.eval()
-    env = SwarmUAVEnv(
-        scenario=scenario,
-        reward_config=reward_config,
-        n_agents=n_agents,
-        curriculum_level=1.0,
-        domain_randomization=False,
-    )
     ep_rewards: list[float] = []
     ep_successes: list[float] = []
     ep_coverages: list[float] = []
     ep_min_seps: list[float] = []
 
+    scenarios_to_run: list[str | ScenarioConfig] = (
+        list(eval_scenarios) if eval_scenarios else [scenario]
+    )
     try:
-        for ep in range(max(1, n_episodes)):
-            obs_dict, _ = env.reset(seed=base_seed + ep)
-            agent_names = list(env.possible_agents)
-            gru_states: dict[str, torch.Tensor | None] = {
-                ag: actor.initial_state(1, device=device) for ag in agent_names
-            }
-            total_r = 0.0
-            coverages: list[float] = []
-            min_seps: list[float] = []
-            success = False
+        for sc_idx, sc_item in enumerate(scenarios_to_run):
+            env = SwarmUAVEnv(
+                scenario=sc_item,
+                reward_config=reward_config,
+                n_agents=n_agents,
+                curriculum_level=1.0,
+                domain_randomization=False,
+            )
+            try:
+                for ep in range(max(1, n_episodes)):
+                    obs_dict, _ = env.reset(seed=base_seed + sc_idx * 1000 + ep)
+                    agent_names = list(env.possible_agents)
+                    gru_states: dict[str, torch.Tensor | None] = {
+                        ag: actor.initial_state(1, device=device) for ag in agent_names
+                    }
+                    total_r = 0.0
+                    coverages: list[float] = []
+                    min_seps: list[float] = []
+                    success = False
 
-            while env.agents and obs_dict:
-                actions: dict[str, np.ndarray] = {}
-                for ag, ob in obs_dict.items():
-                    ob_in = obs_rms.normalize(ob) if obs_rms is not None else ob
-                    ob_t = torch.as_tensor(ob_in, dtype=torch.float32, device=device).unsqueeze(0)
-                    act_t, h_next = actor.act_deterministic(ob_t, gru_states.get(ag))
-                    if actor.use_gru:
-                        gru_states[ag] = h_next
-                    actions[ag] = np.clip(act_t[0].cpu().numpy(), -1.0, 1.0).astype(np.float32)
+                    while env.agents and obs_dict:
+                        actions: dict[str, np.ndarray] = {}
+                        for ag, ob in obs_dict.items():
+                            ob_in = obs_rms.normalize(ob) if obs_rms is not None else ob
+                            ob_t = torch.as_tensor(ob_in, dtype=torch.float32, device=device).unsqueeze(0)
+                            act_t, h_next = actor.act_deterministic(ob_t, gru_states.get(ag))
+                            if actor.use_gru:
+                                gru_states[ag] = h_next
+                            actions[ag] = np.clip(act_t[0].cpu().numpy(), -1.0, 1.0).astype(np.float32)
 
-                obs_dict, rewards, terms, truncs, infos = env.step(actions)
-                if rewards:
-                    total_r += float(np.mean(list(rewards.values())))
-                if infos:
-                    first_info = next(iter(infos.values()))
-                    if "coverage_ratio" in first_info:
-                        coverages.append(float(first_info["coverage_ratio"]))
-                    if "min_sep" in first_info:
-                        min_seps.append(float(first_info["min_sep"]))
-                    success = any(bool(inf.get("success", False)) for inf in infos.values()) or success
-                if all(terms.get(ag, True) or truncs.get(ag, False) for ag in agent_names):
-                    break
+                        obs_dict, rewards, terms, truncs, infos = env.step(actions)
+                        if rewards:
+                            total_r += float(np.mean(list(rewards.values())))
+                        if infos:
+                            first_info = next(iter(infos.values()))
+                            if "coverage_ratio" in first_info:
+                                coverages.append(float(first_info["coverage_ratio"]))
+                            if "min_sep" in first_info:
+                                min_seps.append(float(first_info["min_sep"]))
+                            success = any(bool(inf.get("success", False)) for inf in infos.values()) or success
+                        if all(terms.get(ag, True) or truncs.get(ag, False) for ag in agent_names):
+                            break
 
-            ep_rewards.append(total_r)
-            ep_successes.append(1.0 if success else 0.0)
-            ep_coverages.append(float(np.mean(coverages)) if coverages else 0.0)
-            ep_min_seps.append(float(np.min(min_seps)) if min_seps else 0.0)
+                    ep_rewards.append(total_r)
+                    ep_successes.append(1.0 if success else 0.0)
+                    ep_coverages.append(float(np.mean(coverages)) if coverages else 0.0)
+                    ep_min_seps.append(float(np.min(min_seps)) if min_seps else 0.0)
+            finally:
+                env.close()
     finally:
-        env.close()
         if was_training:
             actor.train()
 
@@ -213,6 +224,9 @@ def train_mappo(
     transferred_layers = 0
     if cfg.transfer_from is not None and cfg.resume_from is None:
         transferred_layers = actor.load_transfer_weights(cfg.transfer_from)
+    if cfg.init_log_std != 0.0 and cfg.resume_from is None:
+        with torch.no_grad():
+            actor.actor_logstd.fill_(float(cfg.init_log_std))
 
     optimizer = torch.optim.Adam(
         list(actor.parameters()) + list(critic.parameters()),
@@ -226,9 +240,12 @@ def train_mappo(
         if (cfg.normalize_obs and cfg.critic_type == "centralized")
         else None
     )
+    ret_rms = RunningMeanStd(()) if cfg.normalize_rewards else None
+    running_disc_ret = np.zeros((cfg.num_envs, n_agents), dtype=np.float64)
 
     global_step = 0
     best_eval_reward = -float("inf")
+    best_eval_score = -float("inf")
 
     if cfg.resume_from is not None:
         ckpt = torch.load(Path(cfg.resume_from), map_location="cpu", weights_only=False)
@@ -241,8 +258,11 @@ def train_mappo(
             obs_rms.load_state_dict(ckpt["obs_rms"])
         if state_rms is not None and ckpt.get("state_rms") is not None:
             state_rms.load_state_dict(ckpt["state_rms"])
+        if ret_rms is not None and ckpt.get("ret_rms") is not None:
+            ret_rms.load_state_dict(ckpt["ret_rms"])
         global_step = int(ckpt.get("global_step", 0))
         best_eval_reward = float(ckpt.get("best_eval_reward", -float("inf")))
+        best_eval_score = float(ckpt.get("best_eval_score", best_eval_reward))
         restore_rng_state(ckpt.get("rng_state"))
 
     num_slots = cfg.num_envs * n_agents
@@ -283,12 +303,14 @@ def train_mappo(
             "config": cfg.to_dict(),
             "global_step": global_step,
             "best_eval_reward": best_eval_reward,
+            "best_eval_score": best_eval_score,
             "transferred_layers": transferred_layers,
             "actor_state_dict": actor.state_dict(),
             "critic_state_dict": critic.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "obs_rms": obs_rms.state_dict() if obs_rms is not None else None,
             "state_rms": state_rms.state_dict() if state_rms is not None else None,
+            "ret_rms": ret_rms.state_dict() if ret_rms is not None else None,
             "rng_state": capture_rng_state(),
         }
 
@@ -450,7 +472,16 @@ def train_mappo(
 
                     next_obs_dicts.append(od)
 
-                rewards_buf[step] = torch.as_tensor(step_rewards, dtype=torch.float32, device=device)
+                if ret_rms is not None:
+                    running_disc_ret = running_disc_ret * cfg.gamma + step_rewards
+                    ret_rms.update(running_disc_ret.reshape(-1))
+                    ret_std = float(np.sqrt(float(ret_rms.var) + 1e-8))
+                    scaled_rewards = np.clip(step_rewards / ret_std, -10.0, 10.0).astype(np.float32)
+                    running_disc_ret[step_dones > 0.5] = 0.0
+                else:
+                    scaled_rewards = step_rewards
+
+                rewards_buf[step] = torch.as_tensor(scaled_rewards, dtype=torch.float32, device=device)
                 next_obs, next_critic_in, next_active = _pack_obs_and_state(next_obs_dicts, update_stats=True)
                 next_done = torch.as_tensor(step_dones, dtype=torch.float32, device=device)
 
@@ -499,6 +530,7 @@ def train_mappo(
 
                 for _epoch in range(cfg.update_epochs):
                     np.random.shuffle(inds)
+                    epoch_kls: list[float] = []
                     for start in range(0, total_samples, mb_size):
                         mb_inds = inds[start : start + mb_size]
                         if len(mb_inds) == 0:
@@ -516,7 +548,9 @@ def train_mappo(
                         with torch.no_grad():
                             approx_kl = (((ratio - 1.0) - logratio) * mb_mask).sum() / denom
                             clipfrac = (((ratio - 1.0).abs() > cfg.clip_coef).float() * mb_mask).sum() / denom
-                            approx_kls.append(float(approx_kl.item()))
+                            kl_val = float(approx_kl.item())
+                            approx_kls.append(kl_val)
+                            epoch_kls.append(kl_val)
                             clipfracs.append(float(clipfrac.item()))
 
                         mb_adv = b_advantages[mb_inds]
@@ -543,15 +577,15 @@ def train_mappo(
 
                         optimizer.zero_grad()
                         loss.backward()
-                        nn.utils.clip_grad_norm_(
-                            list(actor.parameters()) + list(critic.parameters()),
-                            cfg.max_grad_norm,
-                        )
+                        nn.utils.clip_grad_norm_(actor.parameters(), cfg.max_grad_norm)
+                        nn.utils.clip_grad_norm_(critic.parameters(), cfg.max_grad_norm)
                         optimizer.step()
 
                         pg_losses.append(float(pg_loss.item()))
                         v_losses.append(float(v_loss.item()))
                         entropies.append(float(entropy_loss.item()))
+                    if cfg.target_kl is not None and epoch_kls and float(np.mean(epoch_kls)) > cfg.target_kl:
+                        break
             else:
                 assert gru_states_buf is not None
                 chunk_len = _choose_chunk_len(cfg.num_steps, num_slots, cfg.num_minibatches)
@@ -589,6 +623,7 @@ def train_mappo(
 
                 for _epoch in range(cfg.update_epochs):
                     np.random.shuffle(chunk_inds)
+                    epoch_kls = []
                     for start in range(0, n_chunks, chunks_per_mb):
                         mb_c = chunk_inds[start : start + chunks_per_mb]
                         if len(mb_c) == 0:
@@ -614,7 +649,9 @@ def train_mappo(
                         with torch.no_grad():
                             approx_kl = (((ratio - 1.0) - logratio) * mb_mask).sum() / denom
                             clipfrac = (((ratio - 1.0).abs() > cfg.clip_coef).float() * mb_mask).sum() / denom
-                            approx_kls.append(float(approx_kl.item()))
+                            kl_val = float(approx_kl.item())
+                            approx_kls.append(kl_val)
+                            epoch_kls.append(kl_val)
                             clipfracs.append(float(clipfrac.item()))
 
                         valid_adv = mb_adv[mb_mask > 0.5]
@@ -638,15 +675,15 @@ def train_mappo(
 
                         optimizer.zero_grad()
                         loss.backward()
-                        nn.utils.clip_grad_norm_(
-                            list(actor.parameters()) + list(critic.parameters()),
-                            cfg.max_grad_norm,
-                        )
+                        nn.utils.clip_grad_norm_(actor.parameters(), cfg.max_grad_norm)
+                        nn.utils.clip_grad_norm_(critic.parameters(), cfg.max_grad_norm)
                         optimizer.step()
 
                         pg_losses.append(float(pg_loss.item()))
                         v_losses.append(float(v_loss.item()))
                         entropies.append(float(entropy_loss.item()))
+                    if cfg.target_kl is not None and epoch_kls and float(np.mean(epoch_kls)) > cfg.target_kl:
+                        break
 
             metrics: dict[str, float] = {
                 "policy_loss": float(np.mean(pg_losses)) if pg_losses else 0.0,
@@ -674,6 +711,7 @@ def train_mappo(
                     n_episodes=cfg.eval_episodes,
                     base_seed=cfg.seed + 20_000,
                     device=device,
+                    eval_scenarios=cfg.eval_scenarios,
                 )
                 metrics.update(ev)
                 last_eval = ev
@@ -681,6 +719,13 @@ def train_mappo(
                 next_eval_step = global_step + max(1, cfg.eval_freq)
                 if ev["eval_reward"] > best_eval_reward:
                     best_eval_reward = ev["eval_reward"]
+                ev_score = (
+                    100.0 * ev["eval_success_rate"] + 25.0 * ev["eval_coverage"] + 0.02 * ev["eval_reward"]
+                    if cfg.eval_scenarios
+                    else ev["eval_reward"]
+                )
+                if ev_score > best_eval_score:
+                    best_eval_score = ev_score
                     is_best = True
 
             if exp_tracker is not None:
@@ -709,10 +754,18 @@ def train_mappo(
                 n_episodes=cfg.eval_episodes,
                 base_seed=cfg.seed + 20_000,
                 device=device,
+                eval_scenarios=cfg.eval_scenarios,
             )
-            final_is_best = final_eval["eval_reward"] > best_eval_reward
-            if final_is_best:
+            if final_eval["eval_reward"] > best_eval_reward:
                 best_eval_reward = final_eval["eval_reward"]
+            final_score = (
+                100.0 * final_eval["eval_success_rate"] + 25.0 * final_eval["eval_coverage"] + 0.02 * final_eval["eval_reward"]
+                if cfg.eval_scenarios
+                else final_eval["eval_reward"]
+            )
+            final_is_best = final_score > best_eval_score
+            if final_is_best:
+                best_eval_score = final_score
             if exp_tracker is not None:
                 exp_tracker.log_metrics(global_step, final_eval)
 

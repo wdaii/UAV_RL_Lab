@@ -26,8 +26,8 @@ algo_config:
   update_epochs: 8
   clip_coef: 0.18
   clip_vloss: true
-  ent_coef: 0.008
-  ent_coef_end: 0.001
+  ent_coef: 0.001
+  ent_coef_end: 0.0
   vf_coef: 0.5
   max_grad_norm: 0.5
   critic_type: centralized
@@ -36,6 +36,15 @@ algo_config:
   gru_hidden: 128
   transfer_from: champions/single_uav_champion.pt
   normalize_obs: true
+  normalize_rewards: true
+  init_log_std: -0.55
+  target_kl: 0.025
+  eval_scenarios:
+    - E1_Calm_Standard
+    - E2_Strong_Crosswind_Gust
+    - E3_Dense_Moving_Obstacles
+    - E5_Noisy_Delayed_Sensors
+    - E7_Actuator_Fault_Drag
   curriculum: true
   domain_randomization: true
   seed: 42

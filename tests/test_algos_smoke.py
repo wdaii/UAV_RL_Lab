@@ -507,3 +507,62 @@ def test_cross_dim_gru_transfer_and_real_experiment_tracker(tmp_path: Path) -> N
     transferred = swarm_actor.load_transfer_weights(res["best_checkpoint_path"])
     assert transferred >= 3
     tracker.finalize({"eval_reward": res["final_eval_reward"]})
+
+
+def test_retnorm_and_multi_scenario_eval_smoke(tmp_path: Path) -> None:
+    """Verify reward/return normalization, init_log_std, target_kl, and multi-scenario eval."""
+    tracker = _MiniTracker(tmp_path / "ppo_retnorm")
+    cfg = PPOConfig(
+        total_timesteps=256,
+        num_envs=2,
+        num_steps=64,
+        num_minibatches=4,
+        update_epochs=4,
+        arch="res_ln_mlp",
+        hidden_dim=32,
+        history_len=4,
+        normalize_obs=True,
+        normalize_rewards=True,
+        init_log_std=-0.65,
+        target_kl=0.05,
+        eval_scenarios=["E1_Calm_Standard", "E5_Noisy_Delayed_Sensors"],
+        curriculum=True,
+        domain_randomization=True,
+        eval_freq=128,
+        eval_episodes=1,
+        checkpoint_freq=128,
+        device="cpu",
+        seed=11,
+    )
+    res = train_ppo(cfg, scenario="E1_Calm_Standard", exp_tracker=tracker)
+    assert res["global_step"] == 256
+    ck = tracker.load_checkpoint("best.pt")
+    assert ck.get("ret_rms") is not None
+    # Verify normalized value loss stays well-scaled (not 500+)
+    assert res["history"][-1]["value_loss"] < 25.0
+
+    # Verify SwarmActor transfer from history_len=4 Res-LN MLP + MAPPO normalize_rewards
+    sw_tracker = _MiniTracker(tmp_path / "mappo_retnorm")
+    sw_cfg = MAPPOConfig(
+        total_timesteps=128,
+        num_envs=2,
+        num_steps=32,
+        num_minibatches=4,
+        update_epochs=2,
+        critic_type="centralized",
+        use_gru=True,
+        hidden_dim=32,
+        gru_hidden=16,
+        transfer_from=str(tracker.checkpoints_dir / "best.pt"),
+        normalize_rewards=True,
+        init_log_std=-0.55,
+        target_kl=0.05,
+        eval_scenarios=["E1_Calm_Standard"],
+        eval_freq=128,
+        eval_episodes=1,
+        device="cpu",
+        seed=12,
+    )
+    sw_res = train_mappo(sw_cfg, scenario="E1_Calm_Standard", exp_tracker=sw_tracker)
+    assert sw_res["transferred_layers"] >= 3
+    assert sw_tracker.load_checkpoint("best.pt").get("ret_rms") is not None

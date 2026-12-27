@@ -26,8 +26,8 @@ algo_config:
   update_epochs: 8
   clip_coef: 0.2
   clip_vloss: true
-  ent_coef: 0.01
-  ent_coef_end: 0.001
+  ent_coef: 0.001
+  ent_coef_end: 0.0
   vf_coef: 0.5
   max_grad_norm: 0.5
   critic_type: local
@@ -36,6 +36,9 @@ algo_config:
   gru_hidden: 128
   transfer_from: null
   normalize_obs: true
+  normalize_rewards: true
+  init_log_std: -0.55
+  target_kl: 0.025
   curriculum: false
   domain_randomization: false
   seed: 42

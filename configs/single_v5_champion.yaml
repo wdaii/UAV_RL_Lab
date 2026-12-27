@@ -1,0 +1,77 @@
+# Faz 5 (v5): Kök-Neden Teşhisli Şampiyon — RetNorm + Bağımsız Gradyan Kırpma + Res-LN MLP (history_len=4) + Tam DR
+experiment:
+  algo: ppo
+  tag: single_v5_champion
+  seed: 42
+  parent_exp: exp_006_gru_ppo_single_v4_champion
+  description: "Tek İHA v5 Şampiyon: Faz B kök-neden analizi sonrası ödül/getiri normalizasyonu (RetNorm), bağımsız aktör/kritik gradyan kırpma, daraltılmış başlangıç keşif std (-0.65), history_len=4 4-kare FIR penceresi (E5 gecikmeli sensör için) ve çoklu-senaryo doğrulamalı Res-LN PPO."
+
+env:
+  mode: single
+  scenario: E1_Calm_Standard
+  history_len: 4
+  curriculum: true
+  domain_randomization: true
+
+algo_config:
+  total_timesteps: 1474560
+  num_envs: 16
+  num_steps: 256
+  learning_rate: 0.0003
+  anneal_lr: true
+  gamma: 0.992
+  gae_lambda: 0.95
+  num_minibatches: 8
+  update_epochs: 10
+  clip_coef: 0.2
+  clip_vloss: true
+  ent_coef: 0.0005
+  ent_coef_end: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  arch: res_ln_mlp
+  hidden_dim: 384
+  gru_hidden: 128
+  normalize_obs: true
+  normalize_rewards: true
+  init_log_std: -0.65
+  target_kl: 0.025
+  eval_scenarios:
+    - E1_Calm_Standard
+    - E2_Strong_Crosswind_Gust
+    - E3_Dense_Moving_Obstacles
+    - E5_Noisy_Delayed_Sensors
+    - E7_Actuator_Fault_Drag
+  history_len: 4
+  curriculum: true
+  domain_randomization: true
+  seed: 42
+  checkpoint_freq: 147456
+  eval_freq: 98304
+  eval_episodes: 3
+  device: auto
+
+reward_config:
+  progress_weight: 4.5
+  target_track_bonus: 2.2
+  landing_progress_weight: 6.0
+  landing_success_bonus: 180.0
+  hard_landing_penalty: -75.0
+  collision_penalty: -120.0
+  nfz_penalty: -100.0
+  out_of_bounds_penalty: -90.0
+  energy_weight: 0.05
+  jerk_weight: 0.14
+  time_penalty: 0.03
+  near_obstacle_penalty: 2.2
+
+eval:
+  n_episodes: 20
+  base_seed: 10000
+  record_scenarios:
+    - E1_Calm_Standard
+    - E2_Strong_Crosswind_Gust
+    - E3_Dense_Moving_Obstacles
+    - E5_Noisy_Delayed_Sensors
+    - E6_Unseen_Canyon_Corridor
+    - E7_Actuator_Fault_Drag

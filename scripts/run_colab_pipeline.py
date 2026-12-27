@@ -373,7 +373,8 @@ def run_phase_b(root: Path, device: str) -> dict[str, Any]:
     iters = [
         ("v2 Curriculum+ResLN", "single_v2_curriculum.yaml", 524_288, 15, v1_ppo_id, "Tek IHA v2: Curriculum + Res-LN MLP + history_len=2."),
         ("v3 DR+GRU-PPO", "single_v3_dr_gru.yaml", 786_432, 15, None, "Tek IHA v3: Genisletilmis Full-Spectrum DR + GRU-PPO + Curriculum."),
-        ("v4 Sampiyon GRU-PPO", "single_v4_champion.yaml", 1_179_648, 20, None, "Tek IHA v4 Sampiyon: Genis GRU-PPO (384/192) + Tam DR + Curriculum (1.18M adim)."),
+        ("v4 Sampiyon GRU-PPO", "single_v4_champion.yaml", 1_179_648, 20, None, "Tek IHA v4: Genis GRU-PPO (384/192) + Tam DR + Curriculum (1.18M adim)."),
+        ("v5 Sampiyon RetNorm-PPO", "single_v5_champion.yaml", 1_474_560, 20, None, "Tek IHA v5 Sampiyon: RetNorm + bagimsiz gradyan kirpma + history_len=4 Res-LN MLP + Tam DR (1.47M adim)."),
     ]
     prev_exp = v1_ppo_id
     candidates: list[tuple[str, str, Path, dict[str, Any]]] = []
@@ -404,25 +405,29 @@ def run_phase_b(root: Path, device: str) -> dict[str, Any]:
             print(f"[{label}] trained in {time.perf_counter()-t0:.1f}s | best_eval_rew={res['best_eval_reward']:.1f}", flush=True)
 
         best_path = best_ckpt(trk)
-        latest_path = trk.checkpoints_dir / "latest.pt"
-        pol = load_policy(best_path, device="cpu")
-        rep = evaluate_single_policy(pol, single_sc, n_episodes=eval_eps, base_seed=10000, reward_config=rcfg)
         selected_ckpt = best_path
-        # Also evaluate latest.pt for DR/curriculum runs (late checkpoints see lvl=1.0 full DR)
-        if latest_path.is_file() and latest_path.resolve() != best_path.resolve():
-            pol_lat = load_policy(latest_path, device="cpu")
-            rep_lat = evaluate_single_policy(pol_lat, single_sc, n_episodes=eval_eps, base_seed=10000, reward_config=rcfg)
-            if rep_lat["overall"]["generalization_score"] > rep["overall"]["generalization_score"]:
-                print(
-                    f"[{label}] latest.pt generalizes better ({rep_lat['overall']['generalization_score']:.2f} > "
-                    f"{rep['overall']['generalization_score']:.2f}); promoting to best.pt",
-                    flush=True,
-                )
-                shutil.copy2(latest_path, trk.checkpoints_dir / "best.pt")
-                rep = rep_lat
-                selected_ckpt = trk.checkpoints_dir / "best.pt"
-        save_stress_report(rep, trk.eval_dir)
-        finalize_single(trk, rep, note)
+        cached_eval = trk.eval_dir / "eval_report.json"
+        if done and cached_eval.is_file():
+            rep = json.loads(cached_eval.read_text(encoding="utf-8"))
+        else:
+            latest_path = trk.checkpoints_dir / "latest.pt"
+            pol = load_policy(best_path, device="cpu")
+            rep = evaluate_single_policy(pol, single_sc, n_episodes=eval_eps, base_seed=10000, reward_config=rcfg)
+            # Also evaluate latest.pt for DR/curriculum runs (late checkpoints see lvl=1.0 full DR)
+            if latest_path.is_file() and latest_path.resolve() != best_path.resolve():
+                pol_lat = load_policy(latest_path, device="cpu")
+                rep_lat = evaluate_single_policy(pol_lat, single_sc, n_episodes=eval_eps, base_seed=10000, reward_config=rcfg)
+                if rep_lat["overall"]["generalization_score"] > rep["overall"]["generalization_score"]:
+                    print(
+                        f"[{label}] latest.pt generalizes better ({rep_lat['overall']['generalization_score']:.2f} > "
+                        f"{rep['overall']['generalization_score']:.2f}); promoting to best.pt",
+                        flush=True,
+                    )
+                    shutil.copy2(latest_path, trk.checkpoints_dir / "best.pt")
+                    rep = rep_lat
+                    selected_ckpt = trk.checkpoints_dir / "best.pt"
+            save_stress_report(rep, trk.eval_dir)
+            finalize_single(trk, rep, note)
 
         prog_reports[label] = rep
         lc_dirs.append(trk.exp_dir)
@@ -434,10 +439,10 @@ def run_phase_b(root: Path, device: str) -> dict[str, Any]:
         per_sc = " | ".join(f"{sc.split('_')[0]}={rep['scenarios'][sc]['success_rate']*100:.0f}%" for sc in single_sc)
         print(f"[{label} EVAL] Gen={ov['generalization_score']:.2f} | MeanSuc={ov['mean_success_rate']*100:.1f}% | {per_sc}", flush=True)
 
-    plot_iteration_progression(prog_reports, prog_dir / "single_v1_to_v4_progression.png", title="Tek IHA Iteratif Gelisim (PD -> v1 -> v2 -> v3 -> v4) — %95 GA")
-    plot_stress_heatmap(prog_reports, metric="success_rate", out_path=prog_dir / "single_v1_to_v4_heatmap_success.png", title="Tek IHA Gelisim Isi Haritasi — E1..E7 Basari Orani (%)")
-    plot_stress_heatmap(prog_reports, metric="collision_rate", out_path=prog_dir / "single_v1_to_v4_heatmap_collision.png", title="Tek IHA Gelisim Isi Haritasi — E1..E7 Carpisma Orani (%)")
-    plot_learning_curves(lc_dirs, lc_labels, prog_dir / "single_v1_to_v4_learning_curves.png", metric="eval_reward", title="Tek IHA v1 -> v4 Egitim Ogrenme Egrileri (Eval Odulu)")
+    plot_iteration_progression(prog_reports, prog_dir / "single_v1_to_v5_progression.png", title="Tek IHA Iteratif Gelisim (PD -> v1 -> v2 -> v3 -> v4 -> v5) — %95 GA")
+    plot_stress_heatmap(prog_reports, metric="success_rate", out_path=prog_dir / "single_v1_to_v5_heatmap_success.png", title="Tek IHA Gelisim Isi Haritasi — E1..E7 Basari Orani (%)")
+    plot_stress_heatmap(prog_reports, metric="collision_rate", out_path=prog_dir / "single_v1_to_v5_heatmap_collision.png", title="Tek IHA Gelisim Isi Haritasi — E1..E7 Carpisma Orani (%)")
+    plot_learning_curves(lc_dirs, lc_labels, prog_dir / "single_v1_to_v5_learning_curves.png", metric="eval_reward", title="Tek IHA v1 -> v5 Egitim Ogrenme Egrileri (Eval Odulu)")
 
     win_label, win_exp_id, win_ckpt, win_rep = max(candidates, key=lambda x: float(x[3]["overall"]["generalization_score"]))
     champ_pt = champ_dir / "single_uav_champion.pt"
@@ -467,10 +472,12 @@ def run_phase_b(root: Path, device: str) -> dict[str, Any]:
     champ_card_path.write_text(json.dumps(card, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     for sc_name, fname, sd, ttl in [
-        ("E2_Strong_Crosswind_Gust", "champion_E2_wind.mp4", 11000, "Tek IHA Sampiyon — E2 Guclu Yan Ruzgar & Saganak"),
-        ("E3_Dense_Moving_Obstacles", "champion_E3_obstacles.mp4", 12000, "Tek IHA Sampiyon — E3 Yogun Hareketli Engeller"),
-        ("E6_Unseen_Canyon_Corridor", "champion_E6_canyon.mp4", 15000, "Tek IHA Sampiyon — E6 Gorulmemis Kanyon Koridoru"),
-        ("E7_Actuator_Fault_Drag", "champion_E7_fault.mp4", 16000, "Tek IHA Sampiyon — E7 %65 Aktuator Arizasi"),
+        ("E1_Calm_Standard", "champion_E1_calm.mp4", 10000, f"Tek IHA Sampiyon ({win_label}) — E1 Sakin Standart"),
+        ("E2_Strong_Crosswind_Gust", "champion_E2_wind.mp4", 11000, f"Tek IHA Sampiyon ({win_label}) — E2 Guclu Yan Ruzgar & Saganak"),
+        ("E3_Dense_Moving_Obstacles", "champion_E3_obstacles.mp4", 12000, f"Tek IHA Sampiyon ({win_label}) — E3 Yogun Hareketli Engeller"),
+        ("E5_Noisy_Delayed_Sensors", "champion_E5_noisy_delay.mp4", 14000, f"Tek IHA Sampiyon ({win_label}) — E5 Gurultulu & Gecikmeli Sensor"),
+        ("E6_Unseen_Canyon_Corridor", "champion_E6_canyon.mp4", 15000, f"Tek IHA Sampiyon ({win_label}) — E6 Gorulmemis Kanyon Koridoru"),
+        ("E7_Actuator_Fault_Drag", "champion_E7_fault.mp4", 16000, f"Tek IHA Sampiyon ({win_label}) — E7 %65 Aktuator Arizasi"),
     ]:
         env = SingleUAVEnv(sc_name, history_len=champ_h)
         record_episode_video(env, champ_pol, vid_dir / fname, seed=sd, max_steps=env.base_scenario.max_steps, fps=15, frame_skip=2, title=ttl, is_swarm=False)
@@ -512,9 +519,9 @@ def run_phase_c(root: Path, device: str) -> dict[str, Any]:
     print(f"[Phase C] Transfer source: {transfer_src}", flush=True)
 
     specs = [
-        ("v1a IPPO (Yerel)", "swarm_v1_ippo.yaml", 163_840, 10, None, None, "4-IHA Suru v1a: Yerel kritikli IPPO."),
-        ("v1b MAPPO (CTDE)", "swarm_v1_mappo.yaml", 163_840, 10, None, None, "4-IHA Suru v1b: Merkezi kritikli CTDE MAPPO."),
-        ("v2 MAPPO+Transfer+DR+GRU", "swarm_v2_mappo_dr_transfer.yaml", 262_144, 15, transfer_src, "prev", "4-IHA Suru v2: GRU-MAPPO + Tek-IHA transfer + Genisletilmis DR + Curriculum."),
+        ("v1a IPPO (Yerel)", "swarm_v1_ippo.yaml", 180_224, 10, None, None, "4-IHA Suru v1a: Yerel kritikli IPPO + RetNorm (721k ajan-adim)."),
+        ("v1b MAPPO (CTDE)", "swarm_v1_mappo.yaml", 180_224, 10, None, None, "4-IHA Suru v1b: Merkezi kritikli CTDE MAPPO + RetNorm (721k ajan-adim)."),
+        ("v2 MAPPO+Transfer+DR+GRU", "swarm_v2_mappo_dr_transfer.yaml", 286_720, 15, transfer_src, "prev", "4-IHA Suru v2: GRU-MAPPO + Tek-IHA transfer + RetNorm + Genisletilmis DR + Curriculum (1.15M ajan-adim)."),
     ]
     sw_trackers: dict[str, ExperimentTracker] = {}
     candidates: list[tuple[str, ExperimentTracker, dict[str, Any], int]] = []
@@ -526,8 +533,10 @@ def run_phase_c(root: Path, device: str) -> dict[str, Any]:
         ad = dict(y["algo_config"])
         ad["total_timesteps"] = steps
         ad["device"] = device
-        ad["eval_freq"] = max(4096, steps // 8)
-        ad["checkpoint_freq"] = max(8192, steps // 4)
+        ad["eval_freq"] = max(16384, steps // 8)
+        ad["checkpoint_freq"] = max(32768, steps // 4)
+        if ad.get("eval_scenarios"):
+            ad["eval_episodes"] = min(int(ad.get("eval_episodes", 3)), 3)
         if tf_path is not None:
             ad["transfer_from"] = tf_path
         elif "transfer_from" in ad:
@@ -552,23 +561,27 @@ def run_phase_c(root: Path, device: str) -> dict[str, Any]:
                 flush=True,
             )
 
-        best_path = best_ckpt(trk)
-        latest_path = trk.checkpoints_dir / "latest.pt"
-        pol = load_policy(best_path, device="cpu")
-        rep = evaluate_swarm_policy(pol, swarm_sc, n_episodes=eval_eps, base_seed=20000, reward_config=rcfg)
-        if latest_path.is_file() and latest_path.resolve() != best_path.resolve():
-            pol_lat = load_policy(latest_path, device="cpu")
-            rep_lat = evaluate_swarm_policy(pol_lat, swarm_sc, n_episodes=eval_eps, base_seed=20000, reward_config=rcfg)
-            if rep_lat["overall"]["generalization_score"] > rep["overall"]["generalization_score"]:
-                print(
-                    f"[{label}] latest.pt generalizes better ({rep_lat['overall']['generalization_score']:.2f} > "
-                    f"{rep['overall']['generalization_score']:.2f}); promoting to best.pt",
-                    flush=True,
-                )
-                shutil.copy2(latest_path, trk.checkpoints_dir / "best.pt")
-                rep = rep_lat
-        save_stress_report(rep, trk.eval_dir)
-        finalize_swarm(trk, rep, note, transferred_layers=transferred)
+        cached_eval = trk.eval_dir / "eval_report.json"
+        if done and cached_eval.is_file():
+            rep = json.loads(cached_eval.read_text(encoding="utf-8"))
+        else:
+            best_path = best_ckpt(trk)
+            latest_path = trk.checkpoints_dir / "latest.pt"
+            pol = load_policy(best_path, device="cpu")
+            rep = evaluate_swarm_policy(pol, swarm_sc, n_episodes=eval_eps, base_seed=20000, reward_config=rcfg)
+            if latest_path.is_file() and latest_path.resolve() != best_path.resolve():
+                pol_lat = load_policy(latest_path, device="cpu")
+                rep_lat = evaluate_swarm_policy(pol_lat, swarm_sc, n_episodes=eval_eps, base_seed=20000, reward_config=rcfg)
+                if rep_lat["overall"]["generalization_score"] > rep["overall"]["generalization_score"]:
+                    print(
+                        f"[{label}] latest.pt generalizes better ({rep_lat['overall']['generalization_score']:.2f} > "
+                        f"{rep['overall']['generalization_score']:.2f}); promoting to best.pt",
+                        flush=True,
+                    )
+                    shutil.copy2(latest_path, trk.checkpoints_dir / "best.pt")
+                    rep = rep_lat
+            save_stress_report(rep, trk.eval_dir)
+            finalize_swarm(trk, rep, note, transferred_layers=transferred)
         swarm_reports[label] = rep
         candidates.append((label, trk, rep, transferred))
         prev_id = trk.exp_id
@@ -668,6 +681,7 @@ def run_phase_d(root: Path) -> dict[str, Any]:
         ("single_v2_curriculum", "v2 Curriculum+ResLN"),
         ("single_v3_dr_gru", "v3 DR+GRU-PPO"),
         ("single_v4_champion", "v4 Sampiyon GRU-PPO"),
+        ("single_v5_champion", "v5 Sampiyon RetNorm-PPO"),
     ]:
         if tag in exp_eval_by_tag:
             single_master[lbl] = exp_eval_by_tag[tag][1]
@@ -743,14 +757,31 @@ def run_phase_d(root: Path) -> dict[str, Any]:
         }
 
     paired_tests = []
-    sc_key = next((k for k in ("v4 Sampiyon GRU-PPO", "v3 DR+GRU-PPO", "v2 Curriculum+ResLN") if k in single_master), None)
+    sc_card_p = champ_dir / "single_uav_champion_card.json"
+    sc_key = None
+    if sc_card_p.is_file():
+        lbl_c = json.loads(sc_card_p.read_text(encoding="utf-8")).get("version_label")
+        if lbl_c in single_master:
+            sc_key = lbl_c
+    if sc_key is None:
+        sc_key = next(
+            (k for k in ("v5 Sampiyon RetNorm-PPO", "v4 Sampiyon GRU-PPO", "v3 DR+GRU-PPO", "v2 Curriculum+ResLN") if k in single_master),
+            None,
+        )
     if sc_key:
         for bk in ("PD Kontrolcu", "v1 PPO"):
-            if bk in single_master:
+            if bk in single_master and bk != sc_key:
                 r = paired_boot(single_master[bk], single_master[sc_key], bk, sc_key)
                 if r:
                     paired_tests.append(r)
-    sw_key = next((k for k in ("v2 MAPPO+Transfer+DR+GRU", "v1b MAPPO (CTDE)") if k in swarm_master), None)
+    sw_card_p = champ_dir / "swarm_uav_champion_card.json"
+    sw_key = None
+    if sw_card_p.is_file():
+        lbl_sw = json.loads(sw_card_p.read_text(encoding="utf-8")).get("version_label")
+        if lbl_sw in swarm_master:
+            sw_key = lbl_sw
+    if sw_key is None:
+        sw_key = next((k for k in ("v2 MAPPO+Transfer+DR+GRU", "v1b MAPPO (CTDE)") if k in swarm_master), None)
     if sw_key:
         for bk in ("Heuristic (Suru)", "v1a IPPO (Yerel)"):
             if bk in swarm_master and bk != sw_key:
