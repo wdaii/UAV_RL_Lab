@@ -970,6 +970,10 @@ class SingleUAVEnv(gym.Env):
 
     def get_render_state(self) -> dict[str, Any]:
         """Return immutable snapshot dict for 3D visualization and video rendering."""
+        goal_pos, _ = self._current_goal()
+        track_progress = float(
+            min(1.0, self._track_steps / max(1, self._effective_track_steps_req))
+        )
         return {
             "arena_half_size": float(self.scenario.arena_half_size),
             "arena_height": float(self.scenario.arena_height),
@@ -978,7 +982,12 @@ class SingleUAVEnv(gym.Env):
             "scenario_name": str(self.scenario.name),
             "uav_positions": self._uav.pos.astype(np.float32).reshape(1, 3).copy(),
             "uav_velocities": self._uav.vel.astype(np.float32).reshape(1, 3).copy(),
+            "uav_yaws": np.array([self._uav.yaw], dtype=np.float32),
+            "uav_tilts": self._uav.tilt_xy.astype(np.float32).reshape(1, 2).copy(),
+            "uav_energies": np.array([self._uav.energy], dtype=np.float32),
+            "uav_alive": np.array([self._uav.alive], dtype=bool),
             "target_positions": self._target_pos.astype(np.float32).reshape(1, 3).copy(),
+            "goal_position": goal_pos.astype(np.float32).reshape(3).copy(),
             "landing_pad": self._landing_pad.astype(np.float32).reshape(3).copy(),
             "obstacles": [
                 {
@@ -986,6 +995,7 @@ class SingleUAVEnv(gym.Env):
                     "radius": float(obs.radius),
                     "height": float(obs.height),
                     "kind": str(obs.kind),
+                    "moving": bool(float(np.linalg.norm(obs.vel)) > 1e-6),
                 }
                 for obs in self._obstacles
             ],
@@ -1002,6 +1012,7 @@ class SingleUAVEnv(gym.Env):
             "reward": float(self._last_reward),
             "locked": bool(self._last_locked),
             "collided": bool(self._last_collided),
+            "track_progress": track_progress,
         }
 
     def render(self) -> np.ndarray | None:

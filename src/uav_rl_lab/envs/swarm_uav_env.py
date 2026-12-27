@@ -981,6 +981,10 @@ class SwarmUAVEnv(ParallelEnv):
         """Return immutable snapshot dict matching SingleUAVEnv.get_render_state() schema."""
         uav_pos = np.asarray([u.pos for u in self._uavs], dtype=np.float32).reshape(self.n_agents, 3)
         uav_vel = np.asarray([u.vel for u in self._uavs], dtype=np.float32).reshape(self.n_agents, 3)
+        uav_yaws = np.asarray([u.yaw for u in self._uavs], dtype=np.float32).reshape(self.n_agents)
+        uav_tilts = np.asarray([u.tilt_xy for u in self._uavs], dtype=np.float32).reshape(self.n_agents, 2)
+        uav_energies = np.asarray([u.energy for u in self._uavs], dtype=np.float32).reshape(self.n_agents)
+        uav_alive = np.asarray([u.alive for u in self._uavs], dtype=bool).reshape(self.n_agents)
         return {
             "arena_half_size": float(self.scenario.arena_half_size),
             "arena_height": float(self.scenario.arena_height),
@@ -989,7 +993,12 @@ class SwarmUAVEnv(ParallelEnv):
             "scenario_name": str(self.scenario.name),
             "uav_positions": uav_pos.copy(),
             "uav_velocities": uav_vel.copy(),
+            "uav_yaws": uav_yaws.copy(),
+            "uav_tilts": uav_tilts.copy(),
+            "uav_energies": uav_energies.copy(),
+            "uav_alive": uav_alive.copy(),
             "target_positions": self._target_positions.astype(np.float32).reshape(self.n_targets, 3).copy(),
+            "target_covered": self._target_covered.astype(bool).copy(),
             "landing_pad": np.zeros(3, dtype=np.float32),
             "obstacles": [
                 {
@@ -997,6 +1006,7 @@ class SwarmUAVEnv(ParallelEnv):
                     "radius": float(obs.radius),
                     "height": float(obs.height),
                     "kind": str(obs.kind),
+                    "moving": bool(float(np.linalg.norm(obs.vel)) > 1e-6),
                 }
                 for obs in self._obstacles
             ],
@@ -1013,6 +1023,8 @@ class SwarmUAVEnv(ParallelEnv):
             "reward": float(self._last_reward),
             "locked": bool(self._last_locked),
             "collided": bool(self._last_collided),
+            "min_sep": float(self._min_sep),
+            "coverage_ratio": float(np.mean(self._target_covered)),
         }
 
     def render(self) -> np.ndarray | None:

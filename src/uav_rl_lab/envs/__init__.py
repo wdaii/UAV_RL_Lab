@@ -2,6 +2,21 @@
 
 from __future__ import annotations
 
+from uav_rl_lab.envs.missions import (
+    DRONE_COLORS,
+    MISSION_CATALOG,
+    TASK_KIND_ICONS,
+    TASK_KIND_LABELS,
+    DroneMissionPlan,
+    MissionBlueprint,
+    MissionTask,
+    MovingTargetSpec,
+    build_custom_mission,
+    get_mission,
+    list_missions,
+    run_benchmark_episode_for_web3d,
+    run_mission_episode,
+)
 from uav_rl_lab.envs.physics import LIDAR_DIRS
 from uav_rl_lab.envs.scenarios import (
     SINGLE_SCENARIOS,
@@ -21,4 +36,17 @@ __all__ = [
     "SINGLE_SCENARIOS",
     "SWARM_SCENARIOS",
     "LIDAR_DIRS",
+    "DRONE_COLORS",
+    "MISSION_CATALOG",
+    "TASK_KIND_ICONS",
+    "TASK_KIND_LABELS",
+    "MissionTask",
+    "DroneMissionPlan",
+    "MovingTargetSpec",
+    "MissionBlueprint",
+    "list_missions",
+    "get_mission",
+    "build_custom_mission",
+    "run_mission_episode",
+    "run_benchmark_episode_for_web3d",
 ]
