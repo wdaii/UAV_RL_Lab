@@ -187,24 +187,36 @@ class SwarmUAVEnv(ParallelEnv):
         )
 
         if self.domain_randomization:
-            w_perturb = rng.uniform(-2.5, 2.5, size=2)
+            dr_scale = 0.25 + 0.75 * lvl
+            w_lim = 5.5 * dr_scale
+            w_perturb = rng.uniform(-w_lim, w_lim, size=2)
             sc.wind_mean = (
                 float(sc.wind_mean[0] + w_perturb[0]),
                 float(sc.wind_mean[1] + w_perturb[1]),
-                float(sc.wind_mean[2] + rng.uniform(-0.3, 0.3)),
+                float(sc.wind_mean[2] + rng.uniform(-0.4 * dr_scale, 0.4 * dr_scale)),
             )
             sc.wind_gust_std = float(
-                max(0.0, sc.wind_gust_std * rng.uniform(0.7, 1.3) + rng.uniform(0.0, 1.5))
+                max(0.0, sc.wind_gust_std * rng.uniform(0.7, 1.3) + rng.uniform(0.0, 3.0 * dr_scale))
             )
-            sc.drag_coeff = float(sc.drag_coeff * rng.uniform(0.75, 1.40))
+            sc.drag_coeff = float(sc.drag_coeff * rng.uniform(0.75, 1.0 + 1.0 * dr_scale))
+            act_lo = 1.0 - 0.36 * dr_scale
             sc.actuator_scale = float(
-                np.clip(sc.actuator_scale * rng.uniform(0.80, 1.08), 0.62, 1.15)
+                np.clip(sc.actuator_scale * rng.uniform(act_lo, 1.08), 0.60, 1.15)
             )
-            sc.sensor_noise_std = float(sc.sensor_noise_std + rng.uniform(0.0, 0.025))
-            sc.target_speed = float(sc.target_speed * rng.uniform(0.75, 1.25))
-            if sc.agent_fault_index < 0 and rng.random() < 0.25:
+            sc.sensor_noise_std = float(sc.sensor_noise_std + rng.uniform(0.0, 0.045 * dr_scale))
+            sc.target_speed = float(sc.target_speed * rng.uniform(0.75, 1.0 + 0.55 * dr_scale))
+            if not sc.corridor_mode and not sc.tight_crossing:
+                sc.n_static_obstacles = int(
+                    rng.integers(max(3, int(round(4 * dr_scale))), max(6, int(round(10 * dr_scale))) + 1)
+                )
+                if lvl >= 0.30 and rng.random() < 0.50:
+                    sc.n_moving_obstacles = int(rng.integers(1, max(2, int(round(5 * dr_scale))) + 1))
+                sc.n_nfz = int(rng.choice([1, 1, 2])) if lvl >= 0.35 else 1
+            if sc.obs_delay_steps == 0 and lvl >= 0.45:
+                sc.obs_delay_steps = int(rng.choice([0, 0, 1, 2, 3]))
+            if sc.agent_fault_index < 0 and rng.random() < 0.35:
                 sc.agent_fault_index = int(rng.integers(0, self.n_agents))
-                sc.agent_fault_scale = float(rng.uniform(0.65, 0.85))
+                sc.agent_fault_scale = float(rng.uniform(0.60, 0.85))
 
         return sc
 

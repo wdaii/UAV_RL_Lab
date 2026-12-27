@@ -371,9 +371,9 @@ def run_phase_b(root: Path, device: str) -> dict[str, Any]:
             lc_labels.append("v1 PPO (MLP)")
 
     iters = [
-        ("v2 Curriculum+ResLN", "single_v2_curriculum.yaml", 327_680, 15, v1_ppo_id, "Tek IHA v2: Curriculum + Res-LN MLP + history_len=2."),
-        ("v3 DR+GRU-PPO", "single_v3_dr_gru.yaml", 458_752, 15, None, "Tek IHA v3: Domain Randomization + GRU-PPO + Curriculum."),
-        ("v4 Sampiyon GRU-PPO", "single_v4_champion.yaml", 655_360, 20, None, "Tek IHA v4 Sampiyon: Genis GRU-PPO (384/192) + Tam DR + Curriculum."),
+        ("v2 Curriculum+ResLN", "single_v2_curriculum.yaml", 524_288, 15, v1_ppo_id, "Tek IHA v2: Curriculum + Res-LN MLP + history_len=2."),
+        ("v3 DR+GRU-PPO", "single_v3_dr_gru.yaml", 786_432, 15, None, "Tek IHA v3: Genisletilmis Full-Spectrum DR + GRU-PPO + Curriculum."),
+        ("v4 Sampiyon GRU-PPO", "single_v4_champion.yaml", 1_179_648, 20, None, "Tek IHA v4 Sampiyon: Genis GRU-PPO (384/192) + Tam DR + Curriculum (1.18M adim)."),
     ]
     prev_exp = v1_ppo_id
     candidates: list[tuple[str, str, Path, dict[str, Any]]] = []
@@ -403,15 +403,31 @@ def run_phase_b(root: Path, device: str) -> dict[str, Any]:
             res = train_ppo(PPOConfig.from_dict(ad), scenario=y["env"]["scenario"], reward_config=rcfg, exp_tracker=trk)
             print(f"[{label}] trained in {time.perf_counter()-t0:.1f}s | best_eval_rew={res['best_eval_reward']:.1f}", flush=True)
 
-        pol = load_policy(best_ckpt(trk), device="cpu")
+        best_path = best_ckpt(trk)
+        latest_path = trk.checkpoints_dir / "latest.pt"
+        pol = load_policy(best_path, device="cpu")
         rep = evaluate_single_policy(pol, single_sc, n_episodes=eval_eps, base_seed=10000, reward_config=rcfg)
+        selected_ckpt = best_path
+        # Also evaluate latest.pt for DR/curriculum runs (late checkpoints see lvl=1.0 full DR)
+        if latest_path.is_file() and latest_path.resolve() != best_path.resolve():
+            pol_lat = load_policy(latest_path, device="cpu")
+            rep_lat = evaluate_single_policy(pol_lat, single_sc, n_episodes=eval_eps, base_seed=10000, reward_config=rcfg)
+            if rep_lat["overall"]["generalization_score"] > rep["overall"]["generalization_score"]:
+                print(
+                    f"[{label}] latest.pt generalizes better ({rep_lat['overall']['generalization_score']:.2f} > "
+                    f"{rep['overall']['generalization_score']:.2f}); promoting to best.pt",
+                    flush=True,
+                )
+                shutil.copy2(latest_path, trk.checkpoints_dir / "best.pt")
+                rep = rep_lat
+                selected_ckpt = trk.checkpoints_dir / "best.pt"
         save_stress_report(rep, trk.eval_dir)
         finalize_single(trk, rep, note)
 
         prog_reports[label] = rep
         lc_dirs.append(trk.exp_dir)
         lc_labels.append(label)
-        candidates.append((label, trk.exp_id, best_ckpt(trk), rep))
+        candidates.append((label, trk.exp_id, selected_ckpt, rep))
         prev_exp = trk.exp_id
 
         ov = rep["overall"]
@@ -496,9 +512,9 @@ def run_phase_c(root: Path, device: str) -> dict[str, Any]:
     print(f"[Phase C] Transfer source: {transfer_src}", flush=True)
 
     specs = [
-        ("v1a IPPO (Yerel)", "swarm_v1_ippo.yaml", 114_688, 10, None, None, "4-IHA Suru v1a: Yerel kritikli IPPO."),
-        ("v1b MAPPO (CTDE)", "swarm_v1_mappo.yaml", 114_688, 10, None, None, "4-IHA Suru v1b: Merkezi kritikli CTDE MAPPO."),
-        ("v2 MAPPO+Transfer+DR+GRU", "swarm_v2_mappo_dr_transfer.yaml", 196_608, 15, transfer_src, "prev", "4-IHA Suru v2: GRU-MAPPO + Tek-IHA transfer + DR + Curriculum."),
+        ("v1a IPPO (Yerel)", "swarm_v1_ippo.yaml", 163_840, 10, None, None, "4-IHA Suru v1a: Yerel kritikli IPPO."),
+        ("v1b MAPPO (CTDE)", "swarm_v1_mappo.yaml", 163_840, 10, None, None, "4-IHA Suru v1b: Merkezi kritikli CTDE MAPPO."),
+        ("v2 MAPPO+Transfer+DR+GRU", "swarm_v2_mappo_dr_transfer.yaml", 262_144, 15, transfer_src, "prev", "4-IHA Suru v2: GRU-MAPPO + Tek-IHA transfer + Genisletilmis DR + Curriculum."),
     ]
     sw_trackers: dict[str, ExperimentTracker] = {}
     candidates: list[tuple[str, ExperimentTracker, dict[str, Any], int]] = []
@@ -536,8 +552,21 @@ def run_phase_c(root: Path, device: str) -> dict[str, Any]:
                 flush=True,
             )
 
-        pol = load_policy(best_ckpt(trk), device="cpu")
+        best_path = best_ckpt(trk)
+        latest_path = trk.checkpoints_dir / "latest.pt"
+        pol = load_policy(best_path, device="cpu")
         rep = evaluate_swarm_policy(pol, swarm_sc, n_episodes=eval_eps, base_seed=20000, reward_config=rcfg)
+        if latest_path.is_file() and latest_path.resolve() != best_path.resolve():
+            pol_lat = load_policy(latest_path, device="cpu")
+            rep_lat = evaluate_swarm_policy(pol_lat, swarm_sc, n_episodes=eval_eps, base_seed=20000, reward_config=rcfg)
+            if rep_lat["overall"]["generalization_score"] > rep["overall"]["generalization_score"]:
+                print(
+                    f"[{label}] latest.pt generalizes better ({rep_lat['overall']['generalization_score']:.2f} > "
+                    f"{rep['overall']['generalization_score']:.2f}); promoting to best.pt",
+                    flush=True,
+                )
+                shutil.copy2(latest_path, trk.checkpoints_dir / "best.pt")
+                rep = rep_lat
         save_stress_report(rep, trk.eval_dir)
         finalize_swarm(trk, rep, note, transferred_layers=transferred)
         swarm_reports[label] = rep
