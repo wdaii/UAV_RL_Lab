@@ -1,0 +1,47 @@
+{
+  "role": "single_uav_champion",
+  "promoted_at_utc": "2026-12-27T09:56:15.267987+00:00",
+  "version_label": "v5 Sampiyon RetNorm-PPO",
+  "exp_id": "exp_007_ppo_single_v5_champion",
+  "algo": "ppo",
+  "arch": "res_ln_mlp",
+  "is_recurrent": false,
+  "history_len": 4,
+  "obs_dim": 200,
+  "act_dim": 4,
+  "global_step": 1474560,
+  "source_checkpoint": "/content/UAV_RL_Lab/experiments/exp_007_ppo_single_v5_champion/checkpoints/best.pt",
+  "champion_checkpoint": "/content/UAV_RL_Lab/champions/single_uav_champion.pt",
+  "overall": {
+    "generalization_score": 55.670358211812754,
+    "weighted_success_rate": 0.5897727272727272,
+    "mean_success_rate": 0.6071428571428571,
+    "weighted_reward": 356.3744053842661,
+    "mean_reward": 364.1906957295045,
+    "mean_collision_rate": 0.33571428571428574,
+    "mean_nfz_rate": 0.03571428571428571,
+    "mean_oob_rate": 0.0,
+    "mean_track_ratio": 0.401868427484766,
+    "mean_energy": 161.05971651957694,
+    "mean_jerk": 1.0346230140191142,
+    "mean_inference_ms_per_step": 0.3527188579676173,
+    "mean_landing_error": 1.4877885333333396
+  },
+  "per_scenario_success_rate": {
+    "E1_Calm_Standard": 0.9,
+    "E2_Strong_Crosswind_Gust": 0.7,
+    "E3_Dense_Moving_Obstacles": 0.65,
+    "E4_Evasive_Target": 0.85,
+    "E5_Noisy_Delayed_Sensors": 0.25,
+    "E6_Unseen_Canyon_Corridor": 0.35,
+    "E7_Actuator_Fault_Drag": 0.55
+  },
+  "recommendations": [
+    "Rüzgar/Sağanak Zayıflığı (E2): Eğitimde Domain Randomization (rüzgar ve sürüklenme aralıkları) etkinleştirin ve rüzgar kestirimi için GRU bellek katmanı veya gözlem geçmişi (history_len>=4) kullanın.",
+    "Yüksek Engel/Zemin Çarpışma Oranı: `near_obstacle_penalty` ve `collision_penalty` ağırlıklarını artırın, kademeli müfredat öğrenmesi (Curriculum Learning) uygulayın ve LiDAR algısını güçlendirmek için LayerNorm/Residual veya GRU mimarisi kullanın.",
+    "Hedef Takip Yetersizliği: `progress_weight` ve `target_track_bonus` ağırlıklarını artırın; dinamik hedefler için daha yüksek hız yanıtı ve uzun eğitim adımı kullanın.",
+    "Sensör Gürültüsü ve Gecikme Hassasiyeti (E5): Kısmi gözlemlenebilirlik (POMDP) koşullarına dayanım için `GRUActorCritic` veya `history_len=4` çerçeve yığınlama ekleyin ve eğitimde sensör gürültüsü DR uygulayın.",
+    "Aktüatör Güç Kaybı / Sürüklenme Zayıflığı (E7): Eğitimde `actuator_scale` ve `drag_coeff` parametrelerini Domain Randomization kapsamına alarak adaptif kontrol kazandırın.",
+    "Yüksek Aksiyon Sarsıntısı (Jerk): Daha pürüzsüz ve enerji verimli uçuş yörüngeleri için `jerk_weight` ve `energy_weight` ceza katsayılarını kademeli olarak artırın."
+  ]
+}

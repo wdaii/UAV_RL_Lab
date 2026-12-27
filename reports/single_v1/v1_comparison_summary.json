@@ -1,0 +1,111 @@
+{
+  "phase": "A",
+  "elapsed_sec": 1939.0,
+  "best_v1_model": "v1 PPO",
+  "best_v1_exp_id": "exp_001_ppo_single_v1_ppo",
+  "overall_by_model": {
+    "PD Kontrolcu": {
+      "generalization_score": 71.98126670674725,
+      "weighted_success_rate": 0.7962121212121211,
+      "mean_success_rate": 0.7999999999999999,
+      "weighted_reward": 343.17911648627086,
+      "mean_reward": 344.74331403243895,
+      "mean_collision_rate": 0.1619047619047619,
+      "mean_nfz_rate": 0.03809523809523809,
+      "mean_oob_rate": 0.0,
+      "mean_track_ratio": 0.40557881895941106,
+      "mean_energy": 99.84693345875014,
+      "mean_jerk": 0.2607582446550117,
+      "mean_inference_ms_per_step": 0.21741309578959747,
+      "mean_landing_error": 0.5980530216646613
+    },
+    "v1 PPO": {
+      "generalization_score": 48.94197252406041,
+      "weighted_success_rate": 0.49090909090909085,
+      "mean_success_rate": 0.5047619047619047,
+      "weighted_reward": 246.26367954309657,
+      "mean_reward": 252.5010641545717,
+      "mean_collision_rate": 0.42857142857142855,
+      "mean_nfz_rate": 0.047619047619047616,
+      "mean_oob_rate": 0.0,
+      "mean_track_ratio": 0.45698169488366364,
+      "mean_energy": 104.46799748587796,
+      "mean_jerk": 0.44860331880280324,
+      "mean_inference_ms_per_step": 0.21192126731934646,
+      "mean_landing_error": 1.0674461348117938
+    },
+    "v1 SAC": {
+      "generalization_score": 13.705852965778357,
+      "weighted_success_rate": 0.019696969696969692,
+      "mean_success_rate": 0.019047619047619046,
+      "weighted_reward": 119.87011775340605,
+      "mean_reward": 123.12821115151624,
+      "mean_collision_rate": 0.37142857142857144,
+      "mean_nfz_rate": 0.03809523809523809,
+      "mean_oob_rate": 0.028571428571428574,
+      "mean_track_ratio": 0.1862545617809878,
+      "mean_energy": 248.07777168545582,
+      "mean_jerk": 0.838433464511809,
+      "mean_inference_ms_per_step": 0.29065288809783,
+      "mean_landing_error": 6.43497996639443
+    },
+    "v1 TD3": {
+      "generalization_score": 10.994501147973114,
+      "weighted_success_rate": 0.0,
+      "mean_success_rate": 0.0,
+      "weighted_reward": 52.37963028084163,
+      "mean_reward": 57.538740766303235,
+      "mean_collision_rate": 0.41904761904761906,
+      "mean_nfz_rate": 0.028571428571428574,
+      "mean_oob_rate": 0.03809523809523809,
+      "mean_track_ratio": 0.15713454969962146,
+      "mean_energy": 372.56359940781783,
+      "mean_jerk": 1.1114589318435293,
+      "mean_inference_ms_per_step": 0.22102307037154345,
+      "mean_landing_error": NaN
+    }
+  },
+  "per_scenario_success": {
+    "PD Kontrolcu": {
+      "E1_Calm_Standard": 0.8667,
+      "E2_Strong_Crosswind_Gust": 0.9333,
+      "E3_Dense_Moving_Obstacles": 0.6,
+      "E4_Evasive_Target": 0.8667,
+      "E5_Noisy_Delayed_Sensors": 0.6667,
+      "E6_Unseen_Canyon_Corridor": 0.7333,
+      "E7_Actuator_Fault_Drag": 0.9333
+    },
+    "v1 PPO": {
+      "E1_Calm_Standard": 0.7333,
+      "E2_Strong_Crosswind_Gust": 0.6,
+      "E3_Dense_Moving_Obstacles": 0.2,
+      "E4_Evasive_Target": 0.8667,
+      "E5_Noisy_Delayed_Sensors": 0.2,
+      "E6_Unseen_Canyon_Corridor": 0.2667,
+      "E7_Actuator_Fault_Drag": 0.6667
+    },
+    "v1 SAC": {
+      "E1_Calm_Standard": 0.0,
+      "E2_Strong_Crosswind_Gust": 0.0,
+      "E3_Dense_Moving_Obstacles": 0.0,
+      "E4_Evasive_Target": 0.0667,
+      "E5_Noisy_Delayed_Sensors": 0.0,
+      "E6_Unseen_Canyon_Corridor": 0.0,
+      "E7_Actuator_Fault_Drag": 0.0667
+    },
+    "v1 TD3": {
+      "E1_Calm_Standard": 0.0,
+      "E2_Strong_Crosswind_Gust": 0.0,
+      "E3_Dense_Moving_Obstacles": 0.0,
+      "E4_Evasive_Target": 0.0,
+      "E5_Noisy_Delayed_Sensors": 0.0,
+      "E6_Unseen_Canyon_Corridor": 0.0,
+      "E7_Actuator_Fault_Drag": 0.0
+    }
+  },
+  "best_v1_recommendations": [
+    "Rüzgar/Sağanak Zayıflığı (E2): Eğitimde Domain Randomization (rüzgar ve sürüklenme aralıkları) etkinleştirin ve rüzgar kestirimi için GRU bellek katmanı veya gözlem geçmişi (history_len>=4) kullanın.",
+    "Yüksek Engel/Zemin Çarpışma Oranı: `near_obstacle_penalty` ve `collision_penalty` ağırlıklarını artırın, kademeli müfredat öğrenmesi (Curriculum Learning) uygulayın ve LiDAR algısını güçlendirmek için LayerNorm/Residual veya GRU mimarisi kullanın.",
+    "Sensör Gürültüsü ve Gecikme Hassasiyeti (E5): Kısmi gözlemlenebilirlik (POMDP) koşullarına dayanım için `GRUActorCritic` veya `history_len=4` çerçeve yığınlama ekleyin ve eğitimde sensör gürültüsü DR uygulayın."
+  ]
+}

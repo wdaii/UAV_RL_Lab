@@ -1,0 +1,63 @@
+{
+  "phase": "D",
+  "elapsed_sec": 1.8,
+  "total_experiments": 11,
+  "paired_bootstrap_tests": [
+    {
+      "comparison": "v5 Sampiyon RetNorm-PPO vs PD Kontrolcu",
+      "n_paired_episodes": 105,
+      "success_diff": [
+        -0.1905,
+        -0.2952,
+        -0.0952
+      ],
+      "success_sig_gt0": false,
+      "reward_diff": [
+        16.03,
+        -26.58,
+        57.2
+      ],
+      "reward_sig_gt0": false
+    },
+    {
+      "comparison": "v5 Sampiyon RetNorm-PPO vs v1 PPO",
+      "n_paired_episodes": 105,
+      "success_diff": [
+        0.1048,
+        0.0,
+        0.2095
+      ],
+      "success_sig_gt0": false,
+      "reward_diff": [
+        108.27,
+        70.99,
+        144.91
+      ],
+      "reward_sig_gt0": true
+    },
+    {
+      "comparison": "v1a IPPO (Yerel) vs Heuristic (Suru)",
+      "n_paired_episodes": 80,
+      "success_diff": [
+        -0.4875,
+        -0.6,
+        -0.375
+      ],
+      "success_sig_gt0": false,
+      "reward_diff": [
+        -363.72,
+        -433.12,
+        -291.79
+      ],
+      "reward_sig_gt0": false
+    }
+  ],
+  "rollback_verification": {
+    "restored_exp_id": "exp_001_ppo_single_v1_ppo",
+    "compared_to_exp_id": "exp_011_mappo_swarm_v3_as_mappo_champion",
+    "config_diff_keys": 46,
+    "verified_sha256": true,
+    "restored_file_count": 24,
+    "bit_exact_max_abs_diff": 0.0
+  }
+}

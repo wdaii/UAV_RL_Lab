@@ -1,0 +1,52 @@
+{
+  "role": "swarm_uav_champion",
+  "promoted_at_utc": "2026-12-27T11:39:04.863419+00:00",
+  "version_label": "v1a IPPO (Yerel)",
+  "exp_id": "exp_008_ippo_swarm_v1_ippo",
+  "algo": "ippo",
+  "arch": "swarm_mlp",
+  "is_recurrent": false,
+  "is_swarm": true,
+  "obs_dim": 78,
+  "act_dim": 4,
+  "global_step": 157696,
+  "transferred_layers": 0,
+  "source_checkpoint": "/content/UAV_RL_Lab/experiments/exp_008_ippo_swarm_v1_ippo/checkpoints/best.pt",
+  "champion_checkpoint": "/content/UAV_RL_Lab/champions/swarm_uav_champion.pt",
+  "overall": {
+    "generalization_score": 8.786281448720013,
+    "weighted_success_rate": 0.0,
+    "mean_success_rate": 0.0,
+    "weighted_reward": 61.19628638594368,
+    "mean_reward": 64.264386443826,
+    "mean_collision_rate": 0.45000000000000007,
+    "mean_nfz_rate": 0.0125,
+    "mean_oob_rate": 0.0125,
+    "mean_track_ratio": 0.055221268466089254,
+    "mean_energy": 111.85597093384148,
+    "mean_jerk": 0.2585396637234907,
+    "mean_inference_ms_per_step": 0.8661812913761252,
+    "mean_swarm_coverage": 0.055221268466089254,
+    "mean_swarm_min_sep": 6.4308662936243115,
+    "mean_swarm_uav_collision_rate": 0.0625
+  },
+  "per_scenario_success_rate": {
+    "E1_Calm_Standard": 0.0,
+    "E2_Strong_Crosswind_Gust": 0.0,
+    "E3_Dense_Moving_Obstacles": 0.0,
+    "E4_Evasive_Target": 0.0,
+    "E5_Noisy_Delayed_Sensors": 0.0,
+    "E6_Unseen_Canyon_Corridor": 0.0,
+    "E7_Actuator_Fault_Drag": 0.0,
+    "E8_Swarm_Tight_Crossing_Dropout": 0.0
+  },
+  "recommendations": [
+    "Rüzgar/Sağanak Zayıflığı (E2): Eğitimde Domain Randomization (rüzgar ve sürüklenme aralıkları) etkinleştirin ve rüzgar kestirimi için GRU bellek katmanı veya gözlem geçmişi (history_len>=4) kullanın.",
+    "Yüksek Engel/Zemin Çarpışma Oranı: `near_obstacle_penalty` ve `collision_penalty` ağırlıklarını artırın, kademeli müfredat öğrenmesi (Curriculum Learning) uygulayın ve LiDAR algısını güçlendirmek için LayerNorm/Residual veya GRU mimarisi kullanın.",
+    "Hedef Takip Yetersizliği: `progress_weight` ve `target_track_bonus` ağırlıklarını artırın; dinamik hedefler için daha yüksek hız yanıtı ve uzun eğitim adımı kullanın.",
+    "Sensör Gürültüsü ve Gecikme Hassasiyeti (E5): Kısmi gözlemlenebilirlik (POMDP) koşullarına dayanım için `GRUActorCritic` veya `history_len=4` çerçeve yığınlama ekleyin ve eğitimde sensör gürültüsü DR uygulayın.",
+    "Aktüatör Güç Kaybı / Sürüklenme Zayıflığı (E7): Eğitimde `actuator_scale` ve `drag_coeff` parametrelerini Domain Randomization kapsamına alarak adaptif kontrol kazandırın.",
+    "Düşük Sürü Hedef Kaplama Oranı: `swarm_coverage_bonus` ve `swarm_all_covered_bonus` ödüllerini güçlendirin ve Tek-İHA Şampiyon modelinden transfer öğrenme (`transfer_from`) uygulayın.",
+    "Darboğaz ve Ajan Arızası Zorluğu (E8): MAPPO eğitiminde `use_gru=True`, müfredat öğrenmesi ve Domain Randomization ile kısmi güç kaybına dayanıklılık kazandırın."
+  ]
+}
