@@ -1,0 +1,80 @@
+# Sürü Faz 3 (v3): Kök-Neden Teşhisli Şampiyon — AS-MAPPO (Merkezi+Ajan Kritik [s_global, o_i]) + Havada Kalma Tuzağı Giderimi + 400 Güncelleme
+experiment:
+  algo: mappo
+  tag: swarm_v3_as_mappo_champion
+  seed: 42
+  parent_exp: exp_010_mappo_swarm_v2_mappo_dr_transfer
+  description: "4 İHA sürü v3 Şampiyon: Faz C kök-neden analizi sonrası havada kalma ödül tuzağı giderilmiş, Yu et al. (NeurIPS 2022) Ajan-Özgü Merkezi Kritik (AS-MAPPO [s_global, o_i]), RetNorm, v5 transfer ve 400 PPO güncellemeli (1.64M ajan-adım) sürü politikası."
+
+env:
+  mode: swarm
+  scenario: E1_Calm_Standard
+  n_agents: 4
+  curriculum: true
+  domain_randomization: true
+
+algo_config:
+  total_timesteps: 409600
+  num_envs: 8
+  num_steps: 128
+  n_agents: 4
+  learning_rate: 0.0004
+  anneal_lr: true
+  gamma: 0.992
+  gae_lambda: 0.95
+  num_minibatches: 8
+  update_epochs: 10
+  clip_coef: 0.2
+  clip_vloss: true
+  ent_coef: 0.001
+  ent_coef_end: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  critic_type: centralized_agent
+  use_gru: false
+  hidden_dim: 384
+  gru_hidden: 128
+  transfer_from: champions/single_uav_champion.pt
+  normalize_obs: true
+  normalize_rewards: true
+  init_log_std: -0.55
+  target_kl: 0.025
+  eval_scenarios:
+    - E1_Calm_Standard
+    - E2_Strong_Crosswind_Gust
+    - E3_Dense_Moving_Obstacles
+    - E5_Noisy_Delayed_Sensors
+    - E7_Actuator_Fault_Drag
+  curriculum: true
+  domain_randomization: true
+  seed: 42
+  checkpoint_freq: 102400
+  eval_freq: 51200
+  eval_episodes: 3
+  device: auto
+
+reward_config:
+  progress_weight: 8.5
+  target_track_bonus: 2.5
+  landing_success_bonus: 200.0
+  collision_penalty: -100.0
+  nfz_penalty: -75.0
+  out_of_bounds_penalty: -80.0
+  energy_weight: 0.03
+  jerk_weight: 0.06
+  time_penalty: 0.15
+  near_obstacle_penalty: 1.8
+  swarm_separation_penalty: 3.5
+  swarm_collision_penalty: -140.0
+  swarm_formation_bonus: 0.05
+  swarm_coverage_bonus: 6.5
+  swarm_all_covered_bonus: 14.0
+
+eval:
+  n_episodes: 15
+  base_seed: 20000
+  record_scenarios:
+    - E1_Calm_Standard
+    - E2_Strong_Crosswind_Gust
+    - E3_Dense_Moving_Obstacles
+    - E8_Swarm_Tight_Crossing_Dropout

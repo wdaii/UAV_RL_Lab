@@ -522,6 +522,7 @@ def run_phase_c(root: Path, device: str) -> dict[str, Any]:
         ("v1a IPPO (Yerel)", "swarm_v1_ippo.yaml", 180_224, 10, None, None, "4-IHA Suru v1a: Yerel kritikli IPPO + RetNorm (721k ajan-adim)."),
         ("v1b MAPPO (CTDE)", "swarm_v1_mappo.yaml", 180_224, 10, None, None, "4-IHA Suru v1b: Merkezi kritikli CTDE MAPPO + RetNorm (721k ajan-adim)."),
         ("v2 MAPPO+Transfer+DR+GRU", "swarm_v2_mappo_dr_transfer.yaml", 286_720, 15, transfer_src, "prev", "4-IHA Suru v2: GRU-MAPPO + Tek-IHA transfer + RetNorm + Genisletilmis DR + Curriculum (1.15M ajan-adim)."),
+        ("v3 AS-MAPPO Sampiyon", "swarm_v3_as_mappo_champion.yaml", 409_600, 15, transfer_src, "prev", "4-IHA Suru v3 Sampiyon: AS-MAPPO [s_global, o_i] + havada kalma tuzagi giderimi + 400 guncelleme + v5 transfer + DR (1.64M ajan-adim)."),
     ]
     sw_trackers: dict[str, ExperimentTracker] = {}
     candidates: list[tuple[str, ExperimentTracker, dict[str, Any], int]] = []
@@ -599,8 +600,8 @@ def run_phase_c(root: Path, device: str) -> dict[str, Any]:
     plot_stress_heatmap(swarm_reports, metric="success_rate", out_path=sw_dir / "swarm_heatmap_success.png", title="4-IHA Suru — E1..E8 Gorev Basari Orani Isi Haritasi (%)")
     plot_stress_heatmap(swarm_reports, metric="swarm_uav_collision_rate", out_path=sw_dir / "swarm_heatmap_uav_collision.png", title="4-IHA Suru — E1..E8 IHA-IHA Carpisma Orani (%)")
     plot_learning_curves(
-        [sw_trackers["v1a IPPO (Yerel)"].exp_dir, sw_trackers["v1b MAPPO (CTDE)"].exp_dir, sw_trackers["v2 MAPPO+Transfer+DR+GRU"].exp_dir],
-        ["v1a IPPO (Yerel)", "v1b MAPPO (CTDE)", "v2 MAPPO+Transfer+DR+GRU"],
+        [sw_trackers[k].exp_dir for k in sw_trackers],
+        list(sw_trackers.keys()),
         sw_dir / "swarm_learning_curves.png",
         metric="eval_reward",
         title="4-IHA Suru Egitim Ogrenme Egrileri (Eval Odulu)",
@@ -694,6 +695,7 @@ def run_phase_d(root: Path) -> dict[str, Any]:
         ("swarm_v1_ippo", "v1a IPPO (Yerel)"),
         ("swarm_v1_mappo", "v1b MAPPO (CTDE)"),
         ("swarm_v2_mappo_dr_transfer", "v2 MAPPO+Transfer+DR+GRU"),
+        ("swarm_v3_as_mappo_champion", "v3 AS-MAPPO Sampiyon"),
     ]:
         if tag in exp_eval_by_tag:
             swarm_master[lbl] = exp_eval_by_tag[tag][1]
@@ -781,7 +783,7 @@ def run_phase_d(root: Path) -> dict[str, Any]:
         if lbl_sw in swarm_master:
             sw_key = lbl_sw
     if sw_key is None:
-        sw_key = next((k for k in ("v2 MAPPO+Transfer+DR+GRU", "v1b MAPPO (CTDE)") if k in swarm_master), None)
+        sw_key = next((k for k in ("v3 AS-MAPPO Sampiyon", "v2 MAPPO+Transfer+DR+GRU", "v1b MAPPO (CTDE)") if k in swarm_master), None)
     if sw_key:
         for bk in ("Heuristic (Suru)", "v1a IPPO (Yerel)"):
             if bk in swarm_master and bk != sw_key:

@@ -181,14 +181,14 @@ def train_mappo(
     - Gözlem + küresel durum normalizasyonu (`obs_rms`, `state_rms`), müfredat rampası,
       domain randomization, periyodik değerlendirme (`best.pt`) ve tam `resume_from`.
     """
-    if cfg.critic_type not in {"centralized", "local"}:
+    if cfg.critic_type not in {"centralized", "centralized_agent", "local"}:
         raise ValueError(
-            f"Geçersiz critic_type: {cfg.critic_type}. Seçenekler: 'centralized' (MAPPO), 'local' (IPPO)."
+            f"Geçersiz critic_type: {cfg.critic_type}. Seçenekler: 'centralized', 'centralized_agent', 'local'."
         )
 
     device = resolve_device(cfg.device)
     set_seed(cfg.seed)
-    algo_name = "mappo" if cfg.critic_type == "centralized" else "ippo"
+    algo_name = "mappo" if cfg.critic_type in {"centralized", "centralized_agent"} else "ippo"
     scenario_name = scenario.name if isinstance(scenario, ScenarioConfig) else str(scenario)
 
     init_curriculum = 0.2 if cfg.curriculum else None
@@ -210,7 +210,12 @@ def train_mappo(
     obs_dim = int(envs[0].observation_space(agent_names[0]).shape[0])
     act_dim = int(envs[0].action_space(agent_names[0]).shape[0])
     state_dim = int(envs[0].state_dim)
-    critic_in_dim = state_dim if cfg.critic_type == "centralized" else obs_dim
+    if cfg.critic_type == "centralized_agent":
+        critic_in_dim = state_dim + obs_dim
+    elif cfg.critic_type == "centralized":
+        critic_in_dim = state_dim
+    else:
+        critic_in_dim = obs_dim
 
     actor = SwarmActor(
         obs_dim=obs_dim,
@@ -237,7 +242,7 @@ def train_mappo(
     obs_rms = RunningMeanStd((obs_dim,)) if cfg.normalize_obs else None
     state_rms = (
         RunningMeanStd((state_dim,))
-        if (cfg.normalize_obs and cfg.critic_type == "centralized")
+        if (cfg.normalize_obs and cfg.critic_type in {"centralized", "centralized_agent"})
         else None
     )
     ret_rms = RunningMeanStd(()) if cfg.normalize_rewards else None
@@ -336,13 +341,17 @@ def train_mappo(
         norm_obs = obs_rms.normalize(raw_obs) if obs_rms is not None else raw_obs
         norm_obs = norm_obs * active[:, :, None]
 
-        if cfg.critic_type == "centralized":
+        if cfg.critic_type in {"centralized", "centralized_agent"}:
             if update_stats and state_rms is not None:
                 state_rms.update(raw_states)
             norm_states = state_rms.normalize(raw_states) if state_rms is not None else raw_states
-            critic_in = np.broadcast_to(
+            bcast_states = np.broadcast_to(
                 norm_states[:, None, :], (cfg.num_envs, n_agents, state_dim)
             ).copy()
+            if cfg.critic_type == "centralized_agent":
+                critic_in = np.concatenate([bcast_states, norm_obs], axis=-1)
+            else:
+                critic_in = bcast_states
         else:
             critic_in = norm_obs
 
